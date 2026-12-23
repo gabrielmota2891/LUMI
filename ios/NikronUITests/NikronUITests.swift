@@ -57,14 +57,25 @@ final class NikronUITests: XCTestCase {
         XCTAssertNotEqual(app.buttons["ISO"].value as? String, "Auto")
         snap("3-manual-\(tag)")
         shoot.tap()
-        if original {
-            // Primera vez: iOS pide permiso para guardar en Fotos.
-            let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
-            if alert.waitForExistence(timeout: 30) { alert.buttons.element(boundBy: alert.buttons.count - 1).tap() }
+        // Con el original activado, iOS pide permiso para Fotos la primera vez, a veces con retraso.
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard"), began = Date()
+        var asked = false
+        while shoot.exists, Date().timeIntervalSince(began) < 180, !app.alerts.firstMatch.exists {
+            let alert = system.alerts.firstMatch
+            if original, alert.exists {
+                print("NIKRON permiso a los \(Int(Date().timeIntervalSince(began))) s:", alert.buttons.allElementsBoundByIndex.map(\.label))
+                alert.buttons.element(boundBy: alert.buttons.count - 1).tap()
+                asked = true
+            }
+            sleep(1)
         }
+        if shoot.exists {
+            snap("5-fallo-\(tag)")
+            print("NIKRON fallo, avisos:", app.alerts.staticTexts.allElementsBoundByIndex.map(\.label), system.alerts.staticTexts.allElementsBoundByIndex.map(\.label))
+        }
+        XCTAssertFalse(shoot.exists, "La cámara sigue abierta después de disparar")
+        XCTAssertEqual(asked, original, "Permiso de Fotos")
         XCTAssertTrue(app.webViews.buttons["Guardar"].firstMatch.waitForExistence(timeout: 30))
-        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: shoot)
-        waitForExpectations(timeout: 120)
         XCTAssertFalse(app.alerts.firstMatch.exists, "La cámara ha avisado de un problema")
         sleep(2)
         snap("4-foto-\(tag)")
