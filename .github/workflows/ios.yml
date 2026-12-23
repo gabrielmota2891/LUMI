@@ -10,7 +10,7 @@ concurrency:
 jobs:
   dispositivo:
     name: Compilar para iPhone
-    runs-on: macos-15-intel # otra cola que la de los Mac ARM, que a veces se satura
+    runs-on: macos-15-intel # los Mac ARM a veces no tienen capacidad
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -22,13 +22,14 @@ jobs:
           xcodebuild build -project ios/Nikron.xcodeproj -scheme Nikron -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E 'error:|warning: .*swift|BUILD' || { grep -E 'error' build.log | head -30; exit 1; }
   pruebas:
     name: Pruebas en simulador
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Probar
         run: |
           set -o pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           id=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=[x for k,v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v];print(([x for x in d if '17 Pro Max' in x['name']] or [x for x in d if 'Pro Max' in x['name']] or d)[-1]['udid'])")
           xcodebuild test -project ios/Nikron.xcodeproj -scheme Nikron -destination "id=$id" -parallel-testing-enabled NO -resultBundlePath r.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "error:|Test Case|NIKRON|TEST (SUCC|FAIL)|BUILD"
       - name: Resumen
