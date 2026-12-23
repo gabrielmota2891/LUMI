@@ -1,4 +1,4 @@
-// Vocabulario común de Lumi: los mismos parámetros describen los ajustes
+// Vocabulario común de Nikron: los mismos parámetros describen los ajustes
 // manuales y las recetas de los filtros, y el shader los lee por índice.
 
 export const COLORS = [

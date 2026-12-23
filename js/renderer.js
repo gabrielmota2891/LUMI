@@ -13,7 +13,7 @@ export class Renderer {
   constructor(canvas) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true });
     if (!gl || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) {
-      throw new Error('Este navegador no ofrece WebGL2, que Lumi necesita para revelar.');
+      throw new Error('Este navegador no ofrece WebGL2, que Nikron necesita para revelar.');
     }
     this.gl = gl;
     this.canvas = canvas;

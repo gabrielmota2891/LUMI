@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { COLLECTIONS, FILTERS, parseRecipe } from '../js/filters.js';
 import { toVector, INDEX } from '../js/params.js';
 import { geoMatrix, invert, apply, outputSize, turnedSize, curveFn, curveTable, NEUTRAL_CURVE, NEUTRAL_GEO, autoAdjust, heal } from '../js/imaging.js';
-import { cropFor, splitZoom, simulate, speedName, SPEEDS } from '../js/camera.js';
+import { pickSystem, cropFor, splitZoom, simulate, speedName, SPEEDS } from '../js/camera.js';
 
 test('hay cientos de filtros, con nombres e identificadores únicos', () => {
   assert.equal(COLLECTIONS.length, 12);
@@ -99,4 +99,11 @@ test('cámara: solo se simula lo que la cámara no controla', () => {
   assert.deepEqual(simulate({ iso: 100, speed: 1 / 30, wb: null, focus: null, ev: 0 }, {}), {}, 'ISO y velocidad se compensan');
   assert.deepEqual([1 / 125, 1 / 2.5, 1].map(speedName), ['1/125', '1/2.5', '1 s']);
   for (let i = 1; i < SPEEDS.length; i++) assert.ok(SPEEDS[i] > SPEEDS[i - 1]);
+});
+
+test('cámara: en iPhone se elige la cámara que reúne las lentes', () => {
+  const d = (label, kind = 'videoinput') => ({ kind, label, deviceId: label });
+  assert.equal(pickSystem([d('Cámara delantera'), d('Cámara trasera'), d('Cámara dual trasera'), d('Cámara triple trasera')]), 'Cámara triple trasera');
+  assert.equal(pickSystem([d('Back Camera'), d('Back Dual Wide Camera')]), 'Back Dual Wide Camera');
+  assert.equal(pickSystem([d('camera2 0, facing back'), d('Front Dual Camera'), d('triple', 'audioinput')]), null);
 });

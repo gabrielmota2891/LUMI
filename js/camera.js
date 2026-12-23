@@ -23,6 +23,12 @@ export function cropFor(vw, vh, ratio, digital = 1) {
   return { x: (vw - w) / 2, y: (vh - h) / 2, w, h };
 }
 
+/** Cámara trasera que reúne varias lentes, si el sistema la ofrece (iPhone). */
+export function pickSystem(devices) {
+  const all = devices.filter((d) => d.kind === 'videoinput' && !/front|frontal|delantera/i.test(d.label));
+  return (all.find((d) => /triple/i.test(d.label)) ?? all.find((d) => /dual|doble/i.test(d.label)))?.deviceId ?? null;
+}
+
 /** Reparte el zoom pedido entre la lente y el recorte digital. */
 export function splitZoom(z, hw) {
   const lens = hw ? clamp(z, hw.min, hw.max) : 1;
@@ -48,7 +54,7 @@ export function simulate(m, hw) {
 }
 
 const ERRORS = {
-  NotAllowedError: 'No hay permiso para usar la cámara. Actívalo en los ajustes del navegador para esta página. Dentro de la app de Claude la cámara no está disponible: abre Lumi en el navegador.',
+  NotAllowedError: 'No hay permiso para usar la cámara. Actívalo en los ajustes del navegador para esta página. Dentro de la app de Claude la cámara no está disponible: abre Nikron en Safari o Chrome.',
   NotFoundError: 'No se encuentra ninguna cámara en este dispositivo.',
   NotReadableError: 'Otra aplicación está usando la cámara. Ciérrala y vuelve a intentarlo.',
 };
@@ -60,11 +66,11 @@ export function createCamera({ thumbs, favs, onShot, onClose }) {
   const $ = (id) => document.getElementById(id);
   const root = $('cam'), video = $('camVideo'), canvas = $('camView'), frame = document.createElement('canvas');
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-  let edge = matchMedia('(pointer: coarse)').matches ? 960 : 1280; // lado largo del visor; baja si el equipo no llega
+  let edge = matchMedia('(pointer: coarse)').matches && devicePixelRatio < 3 ? 960 : 1280; // lado largo del visor; baja si el equipo no llega
   const AUTO = { iso: null, speed: null, wb: null, focus: null, ev: 0 };
 
   let gpu, stream, track, caps = {}, running = false, session = 0, loop = 0;
-  let facing = 'environment', deviceId = null, mirrored = false;
+  let facing = 'environment', deviceId = null, wholeSystem = null, lenses = 1, mirrored = false;
   let mode = 'auto', manual = { ...AUTO }, ap = 0, param = 'ev';
   let zoom = 1, lensOk = true, applied = 1, torch = false, timer = 0, grid = false, ratio = 4 / 3;
   let filter = null, k = 100, focus = [0.5, 0.5], shooting = false;
@@ -137,9 +143,20 @@ export function createCamera({ thumbs, favs, onShot, onClose }) {
     say('Encendiendo la cámara…');
     if (!navigator.mediaDevices?.getUserMedia) return fail(new Error('Este navegador solo permite la cámara en páginas seguras (https).'));
     const size = { width: { ideal: 4096 }, height: { ideal: 3072 } };
+    const ask = (which) => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...size, zoom: true, ...(which ? { deviceId: { exact: which } } : { facingMode: { ideal: facing } }) } });
     let s;
     try {
-      s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...size, zoom: true, ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: facing } }) } });
+      const back = facing === 'environment' && !deviceId;
+      try { s = await ask(deviceId ?? (back ? wholeSystem : null)); } catch (e) { if (!back || !wholeSystem) throw e; wholeSystem = null; s = await ask(); }
+      if (back && !wholeSystem) {
+        // El iPhone entrega solo el gran angular. Su cámara «triple» usa todas las lentes
+        // y cambia de una a otra con el zoom. Los nombres solo se ven con el permiso ya dado.
+        const best = pickSystem(await navigator.mediaDevices.enumerateDevices().catch(() => []));
+        if (best && id === session && best !== s.getVideoTracks()[0].getSettings?.().deviceId) {
+          s.getTracks().forEach((t) => t.stop());
+          try { s = await ask(best); wholeSystem = best; } catch { s = await ask(); }
+        }
+      }
     } catch (e) { return id === session && fail(e); }
     if (id !== session || root.hidden) { s.getTracks().forEach((t) => t.stop()); return; }
     stream = s;
@@ -147,6 +164,7 @@ export function createCamera({ thumbs, favs, onShot, onClose }) {
     caps = track.getCapabilities?.() ?? {};
     hw.off.clear();
     lensOk = true; applied = track.getSettings?.().zoom ?? 1; torch = false; wanted = {}; pending = null; depth = null;
+    lenses = /triple/i.test(track.label) ? 3 : 1;
     const face = track.getSettings?.().facingMode;
     mirrored = (face || facing) === 'user' || (!face && !matchMedia('(pointer: coarse)').matches);
     track.onended = () => { if (id === session) fail(new Error('La cámara se ha desconectado.')); };
@@ -267,7 +285,7 @@ export function createCamera({ thumbs, favs, onShot, onClose }) {
   $('camZoom').oninput = (e) => { const [lo, hi] = zoomRange(); setZoom(lo * (hi / lo) ** (e.target.value / 100)); };
   function zoomButtons() {
     const [lo, hi] = zoomRange();
-    $('camZooms').replaceChildren(...[...(lo < 0.95 ? [lo] : []), 1, 2, 5].filter((z) => z <= hi).map((z) => Object.assign(el('button', { textContent: zoomName(z), onclick: () => setZoom(z) }), { z })));
+    $('camZooms').replaceChildren(...[...(lo < 0.95 ? [lo] : []), 1, 2, ...(lenses === 3 ? [4, 8] : [5])].filter((z) => z <= hi).map((z) => Object.assign(el('button', { textContent: zoomName(z), onclick: () => setZoom(z) }), { z })));
   }
 
   // --- Mandos -------------------------------------------------------------------------------

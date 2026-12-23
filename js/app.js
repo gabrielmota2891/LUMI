@@ -33,6 +33,7 @@ let showMask = false, before = false, split = -1;
 let tab = 'filtros', mixColor = 'O', channel = 'rgb', brushR = 0.03, ratio = null;
 
 // --- Almacenamiento local -------------------------------------------------------
+// Las claves conservan el nombre antiguo de la app (Lumi) para no perder lo guardado.
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('lumi-' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('lumi-' + k, JSON.stringify(v)); return true; } catch { return false; } },
@@ -815,7 +816,7 @@ $('camera').onclick = () => {
       const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.96));
       if (!blob) throw new Error('El dispositivo se ha quedado sin memoria.');
       const d = new Date(), p = (n) => String(n).padStart(2, '0');
-      const name = `lumi-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`;
+      const name = `nikron-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`;
       if (!(await load(blob, name, null, edit))) throw new Error('No se ha podido abrir la foto.');
       toast('Foto hecha. Pulsa Guardar, o sigue retocándola.', 4500);
     },
@@ -868,14 +869,26 @@ $('export').onclick = () => {
   const o = outputSize(photo.w, photo.h, state.geo), big = Math.max(o.w, o.h);
   $('edge').replaceChildren(...EDGES.filter(([e]) => e === Infinity || e < big).map(([e, n]) => el('option', { value: e, textContent: e === Infinity ? `${n} (${o.w} × ${o.h})` : n })));
   $('saveErr').textContent = '';
+  ready = null;
   $('saveDlg').showModal();
 };
+// Cambiar una opción invalida el archivo que estuviera esperando.
+$('saveDlg').addEventListener('input', () => { ready = null; });
+let ready = null; // archivo hecho a la espera de otro toque: iOS exige que compartir siga a un gesto
 async function deliver(blob, filename) {
   if (window.claude?.use) { // publicada como artefacto: la descarga la hace la plataforma
     const d = await window.claude.use('downloads');
     if (!d) throw new Error('Esta vista no permite descargas.');
     await d.save({ filename, data: blob });
     return;
+  }
+  // En el móvil, la hoja de compartir permite guardar directamente en Fotos.
+  const file = new File([blob], filename, { type: blob.type });
+  if (coarse && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; } catch (e) {
+      if (e.name === 'NotAllowedError') { ready = { blob, filename }; throw new Error('listo'); }
+      throw e;
+    }
   }
   const url = URL.createObjectURL(blob);
   const a = el('a', { href: url, download: filename });
@@ -913,15 +926,18 @@ export async function exportPhoto(type, edge, q) {
 async function busy(button, fn) {
   $('saveErr').textContent = '';
   button.disabled = true;
-  try { await fn(); $('saveDlg').close(); toast('Archivo listo'); } catch (e) {
-    $('saveErr').textContent = e?.message === 'sin memoria' ? 'El dispositivo no tiene memoria para ese tamaño. Elige uno menor.' : `No se ha guardado. ${e?.message ?? ''}`;
+  try {
+    if (ready) { const r = ready; ready = null; await deliver(r.blob, r.filename); } else await fn();
+    $('saveDlg').close(); toast('Archivo listo'); } catch (e) {
+    if (e?.name === 'AbortError') return; // se ha cerrado la hoja de compartir
+    $('saveErr').textContent = e?.message === 'listo' ? 'La foto está lista. Pulsa otra vez para guardarla en Fotos o compartirla.' : e?.message === 'sin memoria' ? 'El dispositivo no tiene memoria para ese tamaño. Elige uno menor.' : `No se ha guardado. ${e?.message ?? ''}`;
   } finally { button.disabled = false; }
 }
 $('saveGo').onclick = () => busy($('saveGo'), async () => {
   const blob = await exportPhoto($('format').value, +$('edge').value, quality / 100);
   // Safari no codifica WebP y devuelve PNG: la extensión sigue al tipo real.
   const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[blob.type] ?? 'png';
-  await deliver(blob, `${baseName()}-lumi.${ext}`);
+  await deliver(blob, `${baseName()}-nikron.${ext}`);
 });
 
 /** LUT .cube de 33³ con el color de la edición (sin efectos que dependen de la posición). */
@@ -938,7 +954,7 @@ export function buildCube() {
     R.setCurve(curveTable(state.curve));
     const o = options();
     const { px } = R.sample({ adj: color(o.adj), recipe: o.recipe && color(o.recipe), amount: o.amount, fast: true }, N * N);
-    const lines = [`TITLE "Lumi"`, `LUT_3D_SIZE ${N}`];
+    const lines = [`TITLE "Nikron"`, `LUT_3D_SIZE ${N}`];
     for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
       const i = ((N - 1 - g) * N * N + b * N + r) * 4; // readPixels empieza por abajo
       lines.push([px[i], px[i + 1], px[i + 2]].map((v) => (v / 255).toFixed(5)).join(' '));
@@ -946,7 +962,7 @@ export function buildCube() {
     return lines.join('\n') + '\n';
   } finally { R.dispose(); }
 }
-$('saveCube').onclick = () => busy($('saveCube'), () => deliver(new Blob([buildCube()], { type: 'text/plain' }), `${filterById.get(state.filter)?.id ?? 'lumi'}.cube`));
+$('saveCube').onclick = () => busy($('saveCube'), () => deliver(new Blob([buildCube()], { type: 'text/plain' }), `${filterById.get(state.filter)?.id ?? 'nikron'}.cube`));
 
 // --- Arranque ------------------------------------------------------------------------------------------------------------
 async function boot() {
@@ -970,4 +986,4 @@ if ('serviceWorker' in navigator && self === top && !window.claude) navigator.se
 boot();
 
 // Puerta para las pruebas de extremo a extremo.
-window.lumi = { load, patch, sync, exportPhoto, buildCube, get camera() { return camera?.debug; }, get state() { return state; }, get view() { return view; }, get thumbs() { return thumbs; }, FILTERS };
+window.nikron = { load, patch, sync, exportPhoto, buildCube, get camera() { return camera?.debug; }, get state() { return state; }, get view() { return view; }, get thumbs() { return thumbs; }, FILTERS };

@@ -1,4 +1,4 @@
-# Lumi
+# Nikron
 
 Editor de fotos que funciona en el navegador, en ordenador y móvil. Las fotos no salen del dispositivo.
 
@@ -36,7 +36,7 @@ No hay compilación ni dependencias que instalar: se puede publicar la carpeta e
 
 ## Qué controla de verdad la cámara
 
-Depende del navegador y del móvil. Lumi pregunta a la cámara qué admite, usa el control real si existe y, si no, lo simula. La interfaz indica siempre cuál de los dos es.
+Depende del navegador y del móvil. Nikron pregunta a la cámara qué admite, usa el control real si existe y, si no, lo simula. La interfaz indica siempre cuál de los dos es.
 
 | Control | Real | Si no se puede |
 | --- | --- | --- |
@@ -47,6 +47,8 @@ Depende del navegador y del móvil. Lumi pregunta a la cámara qué admite, usa 
 | Apertura | Nunca: ninguna web la controla | Desenfoque del fondo |
 
 La foto sale del vídeo de la cámara a la máxima resolución que ofrezca el navegador, que puede ser menor que la de la app de cámara del móvil. Se abre en el editor con el filtro y los ajustes aplicados, y todos se pueden cambiar después. Hace falta HTTPS o `localhost`.
+
+En iPhone, Safari no permite controlar ISO ni velocidad. Nikron usa ahí la cámara que reúne todas las lentes, así que el zoom cambia de una a otra, y «Guardar» abre la hoja de compartir para llevar la foto a Fotos.
 
 ## Añadir un filtro
 
@@ -65,6 +67,10 @@ Nombre del filtro|ct14 tp8 S195/30 H32/24 sG-24 gr10
 | `L20/50/1` | Fuga de luz: tono, fuerza y posición (0 a 3) |
 
 Las pruebas comprueban que la receta es válida y que no repite otra. Actualiza el recuento de 240 en `tests/unit.test.mjs`.
+
+## Marca
+
+El símbolo y el logotipo son vectoriales: `icons/icon.svg` y los símbolos `i-mark` e `i-word` de `index.html`. Naranja `#e96329`, negro y crema `#f7f6f1`. Alrededor de la foto el fondo es gris neutro para no alterar cómo se percibe el color.
 
 ## Límites
 

@@ -35,8 +35,8 @@ const setRange = (page, name, v) => page.getByRole('slider', { name, exact: true
   n.value = x; n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true }));
 }, v);
 const mean = (page) => page.evaluate(() => {
-  const s = lumi.state, f = lumi.FILTERS.find((x) => x.id === s.filter);
-  const { px } = lumi.view.sample({ adj: s.adj, recipe: f?.recipe, amount: s.k / 100, skin: s.skin });
+  const s = nikron.state, f = nikron.FILTERS.find((x) => x.id === s.filter);
+  const { px } = nikron.view.sample({ adj: s.adj, recipe: f?.recipe, amount: s.k / 100, skin: s.skin });
   const m = [0, 0, 0]; for (let i = 0; i < px.length; i++) if (i % 4 < 3) m[i % 4] += px[i] / (px.length / 4); return m;
 });
 
@@ -50,8 +50,8 @@ const tests = {
         x.fillStyle = j < 40 ? `hsl(${i * 5.6} ${30 + (j % 4) * 20}% ${15 + j * 1.8}%)` : j < 52 ? `rgb(${i * 4},${i * 4},${i * 4})` : `hsl(${12 + (j % 6) * 3} 45% ${15 + i * 1.2}%)`;
         x.fillRect(i, j, 1, 1);
       }
-      const t = lumi.thumbs; t.setSource(c); t.setCurve(null);
-      const shots = [{ name: 'ORIGINAL' }, ...lumi.FILTERS].map((f) => [f.name, t.sample({ recipe: f.recipe }, 64).px]);
+      const t = nikron.thumbs; t.setSource(c); t.setCurve(null);
+      const shots = [{ name: 'ORIGINAL' }, ...nikron.FILTERS].map((f) => [f.name, t.sample({ recipe: f.recipe }, 64).px]);
       const pairs = [];
       for (let i = 0; i < shots.length; i++) for (let j = 0; j < i; j++) {
         const a = shots[i][1], b = shots[j][1]; let d = 0;
@@ -69,7 +69,7 @@ const tests = {
     const page = await open();
     const dead = await page.evaluate(async () => {
       const { GROUPS } = await import('./js/params.js');
-      const px = (adj) => lumi.view.sample({ adj }, 300).px, base = px({}), out = [];
+      const px = (adj) => nikron.view.sample({ adj }, 300).px, base = px({}), out = [];
       const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
       for (const s of Object.values(GROUPS).flat()) {
         const adj = { [s.key]: s.max > 100 ? 200 : 80 };
@@ -118,7 +118,7 @@ const tests = {
     assert.equal(await page.locator('.cell span').textContent(), '<b>Mi azul</b>');
     await page.click('#reset');
     await page.click('.cell > button:first-child');
-    assert.equal(await page.evaluate(() => lumi.state.filter), 'cianotipo');
+    assert.equal(await page.evaluate(() => nikron.state.filter), 'cianotipo');
     return page;
   },
 
@@ -130,7 +130,7 @@ const tests = {
     assert.match(await page.textContent('#info'), /^800 × 800/);
     await page.click('#export');
     const [d] = await Promise.all([page.waitForEvent('download'), page.click('#saveGo')]);
-    assert.equal(d.suggestedFilename(), 'cafe-lumi.jpg');
+    assert.equal(d.suggestedFilename(), 'cafe-nikron.jpg');
     const b64 = (await readFile(await d.path())).toString('base64');
     const size = await page.evaluate(async (s) => { const i = new Image(); i.src = 'data:image/jpeg;base64,' + s; await i.decode(); return [i.width, i.height]; }, b64);
     assert.deepEqual(size, [800, 800]);
@@ -139,10 +139,10 @@ const tests = {
 
   async 'lo guardado coincide con la vista previa'() {
     const page = await open();
-    await page.evaluate(() => { lumi.patch({ filter: 'ocaso-final', adj: { ct: 20, cl: 30, sh: 40, hO: 20 } }, true); });
+    await page.evaluate(() => { nikron.patch({ filter: 'ocaso-final', adj: { ct: 20, cl: 30, sh: 40, hO: 20 } }, true); });
     const d = await page.evaluate(async () => {
       await new Promise((r) => setTimeout(r, 300));
-      const img = await createImageBitmap(await lumi.exportPhoto('image/png', Infinity, 1));
+      const img = await createImageBitmap(await nikron.exportPhoto('image/png', Infinity, 1));
       const px = (src) => { const c = Object.assign(document.createElement('canvas'), { width: 100, height: 67 }), x = c.getContext('2d'); x.drawImage(src, 0, 0, 100, 67); return x.getImageData(0, 0, 100, 67).data; };
       const a = px(img), b = px(document.getElementById('view'));
       return a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
@@ -154,9 +154,9 @@ const tests = {
   async 'la LUT .cube reproduce el color del filtro'() {
     const page = await open();
     const r = await page.evaluate(() => {
-      const id = lumi.buildCube().trim().split('\n').slice(2).map((l) => l.split(' ').map(Number));
-      lumi.patch({ filter: 'cianotipo' });
-      const lut = lumi.buildCube().trim().split('\n').slice(2).map((l) => l.split(' ').map(Number));
+      const id = nikron.buildCube().trim().split('\n').slice(2).map((l) => l.split(' ').map(Number));
+      nikron.patch({ filter: 'cianotipo' });
+      const lut = nikron.buildCube().trim().split('\n').slice(2).map((l) => l.split(' ').map(Number));
       return { n: id.length, red: id[32], green: id[32 * 33], blue: id[32 * 33 * 33], mid: lut[8 * 33 * 33 + 8 * 33 + 8] };
     });
     assert.equal(r.n, 33 ** 3);
@@ -175,13 +175,13 @@ const tests = {
       for (let i = 0; i < im.data.length; i += 4) { s = (s * 16807) % 2147483647; const n = ((s % 25) - 12); for (let k = 0; k < 3; k++) im.data[i + k] += n; }
       x.putImageData(im, 0, 0);
       x.fillStyle = '#a86450'; for (const [a, b] of [[200, 200], [240, 300], [150, 380], [600, 300]]) { x.beginPath(); x.arc(a, b, 5, 0, 7); x.fill(); }
-      await lumi.load(await new Promise((ok) => c.toBlob(ok)), 'piel.png');
-      const at = async () => { const b = await createImageBitmap(await lumi.exportPhoto('image/png', Infinity, 1)); const k = Object.assign(document.createElement('canvas'), { width: 800, height: 600 }).getContext('2d'); k.drawImage(b, 0, 0); return (X, Y) => { const d = k.getImageData(X - 2, Y - 2, 5, 5).data; let g = 0; for (let i = 1; i < 100; i += 4) g += d[i] / 25; return g; }; };
+      await nikron.load(await new Promise((ok) => c.toBlob(ok)), 'piel.png');
+      const at = async () => { const b = await createImageBitmap(await nikron.exportPhoto('image/png', Infinity, 1)); const k = Object.assign(document.createElement('canvas'), { width: 800, height: 600 }).getContext('2d'); k.drawImage(b, 0, 0); return (X, Y) => { const d = k.getImageData(X - 2, Y - 2, 5, 5).data; let g = 0; for (let i = 1; i < 100; i += 4) g += d[i] / 25; return g; }; };
       const a = await at();
       const skin = { sm: 90, bm: 80, po: 60, ev: 0, rd: 0, sn: 0, lu: 0, area: 'none' };
-      lumi.patch({ skin, strokes: [{ add: true, r: 0.45, p: [[0.25, 0.1], [0.25, 0.9]] }] }, true);
+      nikron.patch({ skin, strokes: [{ add: true, r: 0.45, p: [[0.25, 0.1], [0.25, 0.9]] }] }, true);
       const b = await at();
-      lumi.patch({ heals: [{ x: 0.75, y: 0.5, r: 0.018 }] }, true);
+      nikron.patch({ heals: [{ x: 0.75, y: 0.5, r: 0.018 }] }, true);
       const h = await at();
       return { spot: [a(200, 200), b(200, 200)], skin: a(300, 100), far: [a(600, 300), b(600, 300)], healed: h(600, 300) };
     });
@@ -204,7 +204,7 @@ const tests = {
     await page.waitForTimeout(900);
     await page.reload();
     await page.waitForSelector('html[data-ready]', { timeout: 60000 });
-    assert.equal(await page.evaluate(() => lumi.state.filter), 'terciopelo');
+    assert.equal(await page.evaluate(() => nikron.state.filter), 'terciopelo');
     return page;
   },
 
@@ -225,12 +225,12 @@ const tests = {
     await page.click('#camStrip >> text=Marfil');
     await page.click('#camParams [data-p=ap]');
     await page.locator('#camDial').fill('7');
-    await page.waitForFunction(() => lumi.camera.depth, null, { timeout: 40000 });
+    await page.waitForFunction(() => nikron.camera.depth, null, { timeout: 40000 });
     // Las pruebas en paralelo comparten la cámara falsa, así que su resolución puede variar.
     const [vw, vh] = await page.evaluate(() => { const v = document.getElementById('camVideo'); return [v.videoWidth, v.videoHeight]; });
     await page.click('#camShoot');
     await page.waitForFunction(() => document.getElementById('cam').hidden, null, { timeout: 30000 });
-    const s = await page.evaluate(() => ({ f: lumi.state.filter, ap: lumi.state.ap, live: testStream.getTracks().map((t) => t.readyState) }));
+    const s = await page.evaluate(() => ({ f: nikron.state.filter, ap: nikron.state.ap, live: testStream.getTracks().map((t) => t.readyState) }));
     assert.deepEqual(s, { f: 'marfil', ap: 7, live: ['ended'] });
     const h = Math.min(vh, vw * 0.75) / 2; // 4:3 y 2×
     assert.ok((await page.textContent('#info')).startsWith(`${Math.round(h * 4 / 3)} × ${Math.round(h)}`), await page.textContent('#info'));
@@ -264,7 +264,7 @@ const tests = {
     assert.equal(last.iso, 400);
     assert.equal(last.exposureTime, 1);
     assert.equal(last.zoom, 2);
-    assert.deepEqual(await page.evaluate(() => [lumi.camera.adj, lumi.camera.digital]), [{}, 1], 'no se simula lo que es real');
+    assert.deepEqual(await page.evaluate(() => [nikron.camera.adj, nikron.camera.digital]), [{}, 1], 'no se simula lo que es real');
     await page.click('#camModes [data-mode=auto]');
     await page.waitForTimeout(300);
     last = await page.evaluate(() => sent.at(-1));
@@ -296,7 +296,7 @@ const tests = {
     await page.click('#camShoot');
     await page.waitForFunction(() => document.getElementById('cam').hidden, null, { timeout: 30000 });
     assert.ok(Date.now() - t > 1900);
-    assert.equal(await page.evaluate(() => lumi.state.adj.ex), 100);
+    assert.equal(await page.evaluate(() => nikron.state.adj.ex), 100);
     await page.evaluate(() => { deny = true; });
     await page.click('#camera');
     await page.waitForFunction(() => /No hay permiso/.test(document.getElementById('camWhy').textContent));
@@ -313,6 +313,54 @@ const tests = {
     await page.waitForFunction(() => document.getElementById('camView').width > 10);
     const r = await page.evaluate(() => [document.documentElement.scrollWidth, document.getElementById('cam').scrollHeight, document.getElementById('camBox').getBoundingClientRect().height, document.getElementById('camShoot').getBoundingClientRect().bottom]);
     assert.ok(r[0] <= 360 && r[1] <= 640 && r[2] > 150 && r[3] <= 640, `${r}`);
+    return page;
+  },
+
+  async 'iPhone: usa las tres lentes y guarda con la hoja de compartir'() {
+    const ctx = await browser.newContext({ viewport: { width: 440, height: 800 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    await ctx.route(/fonts\.g/, (r) => r.abort());
+    const page = await ctx.newPage();
+    page.errors = [];
+    page.on('pageerror', (e) => page.errors.push(e.message));
+    await page.addInitScript(() => {
+      window.asked = []; window.shared = []; window.refuse = true;
+      const cams = { ancha: 'Cámara trasera', triple: 'Cámara triple trasera', frontal: 'Cámara delantera' };
+      navigator.mediaDevices.enumerateDevices = async () => Object.entries(cams).map(([deviceId, label]) => ({ kind: 'videoinput', deviceId, label }));
+      navigator.mediaDevices.getUserMedia = async ({ video }) => {
+        const id = video.deviceId?.exact ?? 'ancha'; asked.push(id);
+        const c = Object.assign(document.createElement('canvas'), { width: 480, height: 640 }), x = c.getContext('2d');
+        setInterval(() => { x.fillStyle = `hsl(${Date.now() / 20 % 360} 50% 50%)`; x.fillRect(0, 0, 480, 640); }, 40);
+        const s = c.captureStream(25), [t] = s.getVideoTracks(), now = { deviceId: id, zoom: 1, facingMode: 'environment' };
+        Object.defineProperty(t, 'label', { value: cams[id] });
+        t.getCapabilities = () => ({ zoom: id === 'triple' ? { min: 0.5, max: 15 } : { min: 1, max: 5 }, whiteBalanceMode: ['manual', 'continuous'], focusDistance: { min: 0.2 }, torch: true });
+        t.getSettings = () => ({ ...now });
+        t.applyConstraints = async (k) => { Object.assign(now, k.advanced[0]); };
+        return s;
+      };
+      navigator.canShare = () => true;
+      navigator.share = async ({ files }) => { if (refuse) { refuse = false; throw new DOMException('gesto', 'NotAllowedError'); } shared.push([files[0].name, files[0].type]); };
+    });
+    await page.goto(url);
+    await page.waitForSelector('html[data-ready]', { timeout: 60000 });
+    await page.click('#camera');
+    await page.waitForFunction(() => document.getElementById('camView').width > 10);
+    assert.deepEqual(await page.evaluate(() => asked), ['ancha', 'triple']);
+    assert.equal(await page.locator('#camZooms').innerText().then((s) => s.replace(/\s+/g, ' ')), '0,5× 1× 2× 4× 8×');
+    await page.click('#camZooms >> text=4×');
+    await page.waitForFunction(() => nikron.camera.applied === 4);
+    await page.click('#camModes [data-mode=manual]');
+    assert.equal(await page.textContent('#camReal'), 'Simulado');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 440);
+    await page.click('#camShoot');
+    await page.waitForFunction(() => document.getElementById('cam').hidden);
+    await page.click('#export');
+    await page.click('#saveGo');
+    await page.waitForFunction(() => /Pulsa otra vez/.test(document.getElementById('saveErr').textContent));
+    await page.click('#saveGo');
+    await page.waitForFunction(() => shared.length === 1);
+    const [name, type] = await page.evaluate(() => shared[0]);
+    assert.match(name, /^nikron-\d{8}-\d{6}-nikron\.jpg$/);
+    assert.equal(type, 'image/jpeg');
     return page;
   },
 
