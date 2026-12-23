@@ -22,45 +22,57 @@ jobs:
           xcodebuild build -project ios/Nikron.xcodeproj -scheme Nikron -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E 'error:|warning: .*swift|BUILD' || { grep -E 'error' build.log | head -30; exit 1; }
   pruebas:
     name: Pruebas (${{ matrix.nombre }})
-    runs-on: ${{ matrix.mac }}
+    runs-on: macos-15-intel
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { nombre: editor y cálculos, mac: macos-15-intel, solo: NikronTests }
-          - { nombre: pantalla en claro, mac: macos-15-intel, solo: NikronUITests/NikronUITests/testShootFromCameraToEditor }
-          - { nombre: pantalla en oscuro, mac: macos-15-intel, solo: NikronUITests/NikronUITests/testShootInDarkMode, tema: dark }
+          - { nombre: editor y cálculos, casos: 'NikronTests:light' }
+          - { nombre: pantalla, casos: 'NikronUITests/NikronUITests/testShootFromCameraToEditor:light NikronUITests/NikronUITests/testShootInDarkMode:dark' }
     steps:
       - uses: actions/checkout@v4
       - name: Probar
+        timeout-minutes: 38
         run: |
           set -o pipefail
           sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           id=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=[x for k,v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v];print(([x for x in d if '17 Pro Max' in x['name']] or [x for x in d if 'Pro Max' in x['name']] or d)[-1]['udid'])")
           # Arrancado y asentado antes de probar: en frío, abrir la app agota el tiempo de espera.
           xcrun simctl boot "$id" || true
-          comun="-project ios/Nikron.xcodeproj -scheme Nikron -destination id=$id -only-testing:${{ matrix.solo }} CODE_SIGNING_ALLOWED=NO"
+          comun="-project ios/Nikron.xcodeproj -scheme Nikron -destination id=$id CODE_SIGNING_ALLOWED=NO"
           xcodebuild build-for-testing $comun 2>&1 | tee build.log | grep --line-buffered -E "error:|TEST BUILD"
           xcrun simctl bootstatus "$id"
-          xcrun simctl ui "$id" appearance ${{ matrix.tema || 'light' }}
           app=$(find ~/Library/Developer/Xcode/DerivedData -path '*Debug-iphonesimulator/Nikron.app' -maxdepth 6 | head -1)
-          xcrun simctl install "$id" "$app" && xcrun simctl launch "$id" app.nikron.camera && sleep 25 && xcrun simctl terminate "$id" app.nikron.camera
-          xcodebuild test-without-building $comun -parallel-testing-enabled NO -resultBundlePath r.xcresult 2>&1 | tee test.log | grep --line-buffered -E "error:|Test Case|NIKRON|TEST (SUCC|FAIL|EXEC)"
+          xcrun simctl install "$id" "$app"
+          # Un simulador recién encendido satura el Mac varios minutos (carga de más de 200).
+          for i in $(seq 1 60); do
+            carga=$(sysctl -n vm.loadavg | awk '{print int($2)}')
+            [ $((i % 4)) = 1 ] && echo "carga $carga"
+            [ "$carga" -lt 12 ] && break
+            sleep 15
+          done
+          fallos=0 n=0
+          for caso in ${{ matrix.casos }}; do
+            n=$((n + 1))
+            xcrun simctl ui "$id" appearance "${caso##*:}"
+            xcodebuild test-without-building $comun -only-testing:"${caso%:*}" -parallel-testing-enabled NO -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 -resultBundlePath "r$n.xcresult" 2>&1 | tee -a test.log | grep --line-buffered -E "error:|Test Case|NIKRON|TEST (SUCC|FAIL|EXEC)" || fallos=1
+          done
+          exit $fallos
       - name: Resumen
         if: always()
         run: |
           grep -hE "swift:[0-9]+: error:|NIKRON" test.log | sort -u | head -9 | sed 's/^/::notice::/' || true
           grep -E ' t = |encountered an error|Restarting after' test.log | tail -60 || true
           sysctl -n vm.loadavg || true
-          xcrun xcresulttool export attachments --path r.xcresult --output-path capturas || true
+          for r in r*.xcresult; do xcrun xcresulttool export attachments --path "$r" --output-path "capturas/$r" || true; done
           python3 - <<'PY' || true
-          import base64, json, re, subprocess
-          for t in json.load(open('capturas/manifest.json')):
-              for a in t['attachments']:
+          import base64, glob, json, os, re, subprocess
+          for m in glob.glob('capturas/*/manifest.json'):
+              for a in [a for t in json.load(open(m)) for a in t['attachments']]:
                   name = a.get('suggestedHumanReadableName', '')
                   if not re.match(r'[1-9]-', name): continue
-                  subprocess.run(['sips', '-Z', '760', '-s', 'format', 'jpeg', '-s', 'formatOptions', '55', 'capturas/' + a['exportedFileName'], '--out', 'mini.jpg'], capture_output=True)
+                  subprocess.run(['sips', '-Z', '760', '-s', 'format', 'jpeg', '-s', 'formatOptions', '55', os.path.join(os.path.dirname(m), a['exportedFileName']), '--out', 'mini.jpg'], capture_output=True)
                   data = base64.b64encode(open('mini.jpg', 'rb').read()).decode()
                   for i in range(0, len(data), 4000): print('CAPTURA', name.split('_')[0], i // 4000, data[i:i + 4000])
           PY
