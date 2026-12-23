@@ -1,8 +1,7 @@
 import XCTest
 
+@MainActor
 final class NikronUITests: XCTestCase {
-    override func setUp() { continueAfterFailure = false }
-
     private func snap(_ name: String) {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         a.name = name
@@ -11,13 +10,14 @@ final class NikronUITests: XCTestCase {
     }
 
     func testShootFromCameraToEditor() {
-        run(.light)
+        journey(.light)
     }
     func testShootInDarkMode() {
-        run(.dark)
+        journey(.dark)
     }
 
-    @MainActor private func run(_ look: XCUIDevice.Appearance) {
+    private func journey(_ look: XCUIDevice.Appearance) {
+        continueAfterFailure = false
         XCUIDevice.shared.appearance = look
         let tag = look == .dark ? "oscuro" : "claro", app = XCUIApplication()
         // Aceptar los permisos del sistema cuando salgan.

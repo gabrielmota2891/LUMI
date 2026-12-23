@@ -10,13 +10,14 @@ concurrency:
 jobs:
   dispositivo:
     name: Compilar para iPhone
-    runs-on: macos-26
+    runs-on: macos-15-intel # otra cola que la de los Mac ARM, que a veces se satura
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Compilar sin firma
         run: |
           set -o pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           xcodebuild -version
           xcodebuild build -project ios/Nikron.xcodeproj -scheme Nikron -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E 'error:|warning: .*swift|BUILD' || { grep -E 'error' build.log | head -30; exit 1; }
   pruebas:
