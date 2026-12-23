@@ -15,7 +15,18 @@ const icon = (id) => { const s = document.createElementNS('http://www.w3.org/200
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const newCanvas = (w = 1, h = 1) => el('canvas', { width: w, height: h });
 
-const MAX_PIXELS = 16.7e6; // límite de canvas en iPhone
+// La app nativa de iPhone incrusta este editor y se ocupa de la cámara y de guardar.
+const native = window.webkit?.messageHandlers?.nikron;
+let maxPixels = 16.7e6; // límite de canvas en Safari de iPhone
+if (native) {
+  // La foto normal de un iPhone Pro tiene 24 MP. Se usa entera si el sistema admite un lienzo así.
+  try {
+    const c = Object.assign(document.createElement('canvas'), { width: 5712, height: 4284 }), x = c.getContext('2d');
+    x.fillRect(5711, 4283, 1, 1);
+    if (x.getImageData(5711, 4283, 1, 1).data[3] === 255) maxPixels = 24.6e6;
+    c.width = c.height = 0;
+  } catch { /* se queda el límite prudente */ }
+}
 const coarse = matchMedia('(pointer: coarse)').matches;
 const PREVIEW = coarse ? 1600 : 2048;
 
@@ -247,7 +258,7 @@ async function load(blob, name, restored, edit) {
   }
   if (ticket !== loading) return false;
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  const k = Math.min(1, Math.sqrt(MAX_PIXELS / (iw * ih)), view.maxSize / Math.max(iw, ih));
+  const k = Math.min(1, Math.sqrt(maxPixels / (iw * ih)), view.maxSize / Math.max(iw, ih));
   const w = Math.round(iw * k), h = Math.round(ih * k);
   const canvas = newCanvas(w, h);
   const ctx = canvas.getContext('2d');
@@ -804,10 +815,24 @@ $('auto').onclick = () => {
 };
 $('autoLuz').onclick = () => $('auto').click();
 
+/** Pasa a la cámara nativa los filtros y el tema. Los colores los pide después con `lut`. */
+function openNativeCamera() {
+  const names = (l) => l.map(({ id, name }) => ({ id, name }));
+  const sets = [{ id: 'favoritos', name: 'Favoritos', filters: names(FILTERS.filter((f) => favs.has(f.id))) }, ...COLLECTIONS.map((c) => ({ id: c.id, name: c.name, filters: names(c.filters) }))];
+  native.postMessage({ type: 'camera', sets: sets.filter((s) => s.filters.length), filter: state.filter, k: state.k, stops: STOPS, blur: STOPS.map((_, i) => blurRadius(i)), dark: isDark() });
+}
+const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
+/** Lo llama la app nativa con la foto recién hecha. */
+async function capture(url, name, edit) {
+  const r = await fetch(url);
+  return r.ok && load(await r.blob(), name, null, edit);
+}
+
 let camera;
 $('camera').onclick = () => {
   if (!view) return;
   if (mode) setMode(mode);
+  if (native) return openNativeCamera();
   camera ??= createCamera({
     thumbs: () => thumbs,
     favs: () => favs,
@@ -876,6 +901,11 @@ $('export').onclick = () => {
 $('saveDlg').addEventListener('input', () => { ready = null; });
 let ready = null; // archivo hecho a la espera de otro toque: iOS exige que compartir siga a un gesto
 async function deliver(blob, filename) {
+  if (native) {
+    const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
+    toast(await native.postMessage({ type: 'save', name: filename, mime: blob.type, data }), 3500);
+    return;
+  }
   if (window.claude?.use) { // publicada como artefacto: la descarga la hace la plataforma
     const d = await window.claude.use('downloads');
     if (!d) throw new Error('Esta vista no permite descargas.');
@@ -942,25 +972,41 @@ $('saveGo').onclick = () => busy($('saveGo'), async () => {
 
 /** LUT .cube de 33³ con el color de la edición (sin efectos que dependen de la posición). */
 export function buildCube() {
-  const N = 33, src = newCanvas(N * N, N), ctx = src.getContext('2d'), img = ctx.createImageData(N * N, N);
+  const N = 33, o = options(), px = cubePixels(N, { adj: o.adj, recipe: o.recipe, amount: o.amount, curve: state.curve });
+  const lines = [`TITLE "Nikron"`, `LUT_3D_SIZE ${N}`];
+  for (let i = 0; i < px.length; i += 4) lines.push([px[i], px[i + 1], px[i + 2]].map((v) => (v / 255).toFixed(5)).join(' '));
+  return lines.join('\n') + '\n';
+}
+/** Color de un filtro para el visor nativo: 25³ colores RGBA en base64, con el rojo más rápido. */
+function lut(id) {
+  const recipe = filterById.get(id)?.recipe;
+  if (!recipe) return null;
+  let s = '';
+  for (const v of cubePixels(25, { recipe, amount: 1 })) s += String.fromCharCode(v);
+  return btoa(s);
+}
+
+const cubes = new Map(); // un contexto por tamaño: iOS admite pocos
+function cubePixels(N, { adj, recipe, amount, curve }) {
+  if (!cubes.has(N)) cubes.set(N, new Renderer(newCanvas(N * N, N)));
+  const R = cubes.get(N);
+  const src = newCanvas(N * N, N), ctx = src.getContext('2d'), img = ctx.createImageData(N * N, N);
   for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
     img.data.set([r, g, b].map((v) => Math.round((v / (N - 1)) * 255)).concat(255), (g * N * N + b * N + r) * 4);
   }
   ctx.putImageData(img, 0, 0);
   const color = (o) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => !/^(cl|tx|dh|sp|nr|vg|gr|gz|gl|hl|ca|L.)$/.test(k)));
-  const R = new Renderer(newCanvas(N * N, N));
-  try {
-    R.setSource(src);
-    R.setCurve(curveTable(state.curve));
-    const o = options();
-    const { px } = R.sample({ adj: color(o.adj), recipe: o.recipe && color(o.recipe), amount: o.amount, fast: true }, N * N);
-    const lines = [`TITLE "Nikron"`, `LUT_3D_SIZE ${N}`];
-    for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
-      const i = ((N - 1 - g) * N * N + b * N + r) * 4; // readPixels empieza por abajo
-      lines.push([px[i], px[i + 1], px[i + 2]].map((v) => (v / 255).toFixed(5)).join(' '));
-    }
-    return lines.join('\n') + '\n';
-  } finally { R.dispose(); }
+  R.setSource(src);
+  R.setCurve(curve ? curveTable(curve) : null);
+  const { px } = R.sample({ adj: color(adj), recipe: recipe && color(recipe), amount, fast: true }, N * N);
+  const out = new Uint8Array(N ** 3 * 4);
+  let at = 0;
+  for (let b = 0; b < N; b++) for (let g = 0; g < N; g++) for (let r = 0; r < N; r++) {
+    const i = ((N - 1 - g) * N * N + b * N + r) * 4; // readPixels empieza por abajo
+    out.set(px.subarray(i, i + 4), at);
+    at += 4;
+  }
+  return out;
 }
 $('saveCube').onclick = () => busy($('saveCube'), () => deliver(new Blob([buildCube()], { type: 'text/plain' }), `${filterById.get(state.filter)?.id ?? 'nikron'}.cube`));
 
@@ -986,4 +1032,4 @@ if ('serviceWorker' in navigator && self === top && !window.claude) navigator.se
 boot();
 
 // Puerta para las pruebas de extremo a extremo.
-window.nikron = { load, patch, sync, exportPhoto, buildCube, get camera() { return camera?.debug; }, get state() { return state; }, get view() { return view; }, get thumbs() { return thumbs; }, FILTERS };
+window.nikron = { load, patch, sync, exportPhoto, buildCube, lut, capture, get camera() { return camera?.debug; }, get state() { return state; }, get view() { return view; }, get thumbs() { return thumbs; }, FILTERS };
