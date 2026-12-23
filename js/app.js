@@ -854,7 +854,11 @@ $('theme').onclick = () => {
   r.dataset.theme = dark ? 'light' : 'dark';
   try { localStorage.setItem('lumi-tema', r.dataset.theme); } catch { /* solo esta visita */ }
   drawHistogram();
+  tellTheme();
 };
+// La barra de estado del iPhone tiene que seguir el tema elegido aquí.
+const tellTheme = () => native?.postMessage({ type: 'theme', value: document.documentElement.dataset.theme ?? '' });
+tellTheme();
 addEventListener('keydown', (e) => {
   if (!$('cam').hidden) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/text|search/.test(e.target.type)) {

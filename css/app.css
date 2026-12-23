@@ -19,7 +19,7 @@
 html, body { height: 100%; margin: 0; overscroll-behavior: none; }
 body {
   display: flex; flex-direction: column; overflow: hidden;
-  background: var(--table); color: var(--ink);
+  background: var(--panel); color: var(--ink);
   font: 400 15px/1.4 Archivo, system-ui, sans-serif;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
@@ -61,7 +61,7 @@ main {
   flex: 1; min-height: 0; display: grid;
   grid-template: "filters stage tabs" auto "filters stage tools" minmax(0, 1fr) / 348px minmax(0, 1fr) 348px;
 }
-#stage { grid-area: stage; position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+#stage { grid-area: stage; position: relative; background: var(--table); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
 #tabs { grid-area: tabs; display: flex; background: var(--panel); padding: 8px 12px 0; }
 #tabs button { flex: 1 1 auto; padding: 0 7px; background: none; border-radius: 0; font-size: 14px; border-bottom: 2px solid var(--line); }
 #tabs button[aria-selected=true] { background: none; color: var(--ink); border-color: var(--mark); font-weight: 650; }

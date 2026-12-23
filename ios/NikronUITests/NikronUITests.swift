@@ -10,22 +10,38 @@ final class NikronUITests: XCTestCase {
     }
 
     func testShootFromCameraToEditor() {
-        journey(.light, original: true)
+        journey(dark: false, original: true)
     }
     func testShootInDarkMode() {
-        journey(.dark, original: false)
+        journey(dark: true, original: false)
     }
 
-    private func journey(_ look: XCUIDevice.Appearance, original: Bool) {
+    /// Brillo medio del borde inferior de la pantalla, donde solo hay fondo de la app.
+    private func brightness() -> Double {
+        let image = XCUIScreen.main.screenshot().image.cgImage!
+        let strip = image.cropping(to: CGRect(x: 0, y: Int(Double(image.height) * 0.965), width: image.width / 5, height: image.height / 100))!
+        var px: UInt8 = 0
+        let c = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        c.interpolationQuality = .medium
+        c.draw(strip, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Double(px) / 255
+    }
+    /// El tema lo fija quien lanza la prueba. Se mide, para no dar por oscuro lo que se ve claro.
+    private func check(dark: Bool, _ place: String) {
+        let b = brightness()
+        XCTAssertTrue(dark ? b < 0.25 : b > 0.75, "\(place): brillo \(b) y debía ser \(dark ? "oscuro" : "claro")")
+    }
+
+    private func journey(dark: Bool, original: Bool) {
         continueAfterFailure = false
-        XCUIDevice.shared.appearance = look
-        let tag = look == .dark ? "oscuro" : "claro", app = XCUIApplication()
+        let tag = dark ? "oscuro" : "claro", app = XCUIApplication()
         // La app recuerda este ajuste: se fija aquí para que una prueba no dependa de la otra.
         app.launchArguments = ["-guardarOriginal", original ? "YES" : "NO"]
         app.launch()
         let open = app.webViews.buttons["Cámara"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 90))
         snap("1-editor-\(tag)")
+        check(dark: dark, "Editor")
         open.tap()
         let shoot = app.buttons["disparo"]
         XCTAssertTrue(shoot.waitForExistence(timeout: 20))
@@ -34,6 +50,7 @@ final class NikronUITests: XCTestCase {
         chosen.tap()
         sleep(4)
         snap("2-auto-\(tag)")
+        check(dark: dark, "Cámara")
         app.buttons["modo-manual"].tap()
         app.sliders["dial"].adjust(toNormalizedSliderPosition: 0.6)
         sleep(1)

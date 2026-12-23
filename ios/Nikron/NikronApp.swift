@@ -15,6 +15,7 @@ struct NikronApp: App {
                         .transition(.move(edge: .bottom))
                 }
             }
+            .preferredColorScheme(editor.theme)
             .animation(.easeOut(duration: 0.22), value: editor.cameraRequest != nil)
         }
     }

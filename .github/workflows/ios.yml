@@ -30,7 +30,7 @@ jobs:
         include:
           - { nombre: editor y cálculos, mac: macos-15-intel, solo: NikronTests }
           - { nombre: pantalla en claro, mac: macos-15-intel, solo: NikronUITests/NikronUITests/testShootFromCameraToEditor }
-          - { nombre: pantalla en oscuro, mac: macos-15-intel, solo: NikronUITests/NikronUITests/testShootInDarkMode }
+          - { nombre: pantalla en oscuro, mac: macos-15-intel, solo: NikronUITests/NikronUITests/testShootInDarkMode, tema: dark }
     steps:
       - uses: actions/checkout@v4
       - name: Probar
@@ -43,6 +43,7 @@ jobs:
           comun="-project ios/Nikron.xcodeproj -scheme Nikron -destination id=$id -only-testing:${{ matrix.solo }} CODE_SIGNING_ALLOWED=NO"
           xcodebuild build-for-testing $comun 2>&1 | tee build.log | grep --line-buffered -E "error:|TEST BUILD"
           xcrun simctl bootstatus "$id"
+          xcrun simctl ui "$id" appearance ${{ matrix.tema || 'light' }}
           app=$(find ~/Library/Developer/Xcode/DerivedData -path '*Debug-iphonesimulator/Nikron.app' -maxdepth 6 | head -1)
           xcrun simctl install "$id" "$app" && xcrun simctl launch "$id" app.nikron.camera && sleep 25 && xcrun simctl terminate "$id" app.nikron.camera
           xcodebuild test-without-building $comun -parallel-testing-enabled NO -resultBundlePath r.xcresult 2>&1 | tee test.log | grep --line-buffered -E "error:|Test Case|NIKRON|TEST (SUCC|FAIL|EXEC)"

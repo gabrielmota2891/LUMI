@@ -28,6 +28,8 @@ final class Editor: NSObject, ObservableObject {
     static let origin = "nikron://app/"
 
     @Published var cameraRequest: CameraRequest?
+    /// Tema elegido en el editor; `nil` sigue al sistema.
+    @Published private(set) var theme: ColorScheme?
     let webView: WKWebView
     private let files = WebFiles()
 
@@ -89,6 +91,9 @@ extension Editor: WKScriptMessageHandlerWithReply {
             case "camera":
                 let clean = body.filter { !($0.value is NSNull) }
                 cameraRequest = try JSONDecoder().decode(CameraRequest.self, from: JSONSerialization.data(withJSONObject: clean))
+                return (true, nil)
+            case "theme":
+                theme = ["light": .light, "dark": .dark][body["value"] as? String ?? ""]
                 return (true, nil)
             case "save":
                 guard let text = body["data"] as? String, let data = Data(base64Encoded: text) else { throw Failure("La foto ha llegado incompleta.") }
