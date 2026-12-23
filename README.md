@@ -5,6 +5,7 @@ Editor de fotos que funciona en el navegador, en ordenador y móvil. Las fotos n
 - **240 filtros de autor** en 12 colecciones, con fuerza regulable, favoritos, buscador y filtros propios.
 - **Ajustes de revelado**: exposición, brillo, contraste, altas luces, sombras, blancos, negros, temperatura, matiz, intensidad, saturación, curva por canal, mezclador de 8 colores, tono dividido, textura, claridad, neblina, nitidez, ruido, viñeta, grano, resplandor, halación y aberración. También ajuste automático.
 - **Limpiar piel**: detecta las caras, mide el tono de cada una y separa manchas de poros. Protege ojos, cejas y labios. Incluye pincel para corregir la zona y un corrector para quitar granos con un toque.
+- **Cámara** con filtros en vivo, zoom, temporizador, cuadrícula, y modos automático y manual (ISO, velocidad, apertura, enfoque, blancos y exposición).
 - **Recorte**, enderezado, giro y volteo.
 - **Guardar** en JPEG, PNG o WebP, o el color como LUT `.cube` para otros programas.
 - Modo claro y oscuro, deshacer y rehacer, comparador, sesión recordada y uso sin conexión.
@@ -29,7 +30,23 @@ No hay compilación ni dependencias que instalar: se puede publicar la carpeta e
 | `js/renderer.js` | Motor WebGL2: vista previa, miniaturas y exportación usan el mismo |
 | `js/faces.js` | Caras y guías de piel; carga `vendor/` solo cuando hace falta |
 | `js/imaging.js` | Encuadre, curva, corrector y ajuste automático |
+| `js/camera.js` | Cámara: visor, zoom, mandos y disparo |
+| `js/depth.js` | Separa persona y fondo para la apertura simulada |
 | `js/app.js` | Interfaz |
+
+## Qué controla de verdad la cámara
+
+Depende del navegador y del móvil. Lumi pregunta a la cámara qué admite, usa el control real si existe y, si no, lo simula. La interfaz indica siempre cuál de los dos es.
+
+| Control | Real | Si no se puede |
+| --- | --- | --- |
+| Zoom | Chrome en Android y Safari, según la lente | Recorte digital |
+| ISO y velocidad | Chrome en Android, en algunos móviles | Luz y grano al revelar; desde 1/8 s se suman fotogramas |
+| Blancos y exposición | Chrome en Android, en algunos móviles | Al revelar |
+| Enfoque manual | Chrome en Android, en algunos móviles | No disponible: enfoque automático |
+| Apertura | Nunca: ninguna web la controla | Desenfoque del fondo |
+
+La foto sale del vídeo de la cámara a la máxima resolución que ofrezca el navegador, que puede ser menor que la de la app de cámara del móvil. Se abre en el editor con el filtro y los ajustes aplicados, y todos se pueden cambiar después. Hace falta HTTPS o `localhost`.
 
 ## Añadir un filtro
 
@@ -58,4 +75,5 @@ Las pruebas comprueban que la receta es válida y que no repite otra. Actualiza 
 ## Créditos
 
 - Detector de caras: [face-api](https://github.com/vladmandic/face-api), licencia MIT (`vendor/LICENSE-face-api`).
+- Separación de fondo: [MediaPipe Selfie Segmentation](https://github.com/google-ai-edge/mediapipe), licencia Apache-2.0 (`vendor/seg/LICENSE`).
 - Fotos de ejemplo: colección de datos de [scikit-image](https://github.com/scikit-image/scikit-image).

@@ -2,6 +2,8 @@ import { COLORS, GROUPS, SKIN, SKIN_OFF, SKIN_PRESETS, skinActive } from './para
 import { COLLECTIONS, FILTERS, filterById } from './filters.js';
 import { Renderer } from './renderer.js';
 import { findFaces, drawFaces } from './faces.js';
+import { createCamera } from './camera.js';
+import { STOPS, stopName, blurRadius, findSubject, focusMask } from './depth.js';
 import {
   NEUTRAL_GEO, NEUTRAL_CURVE, geoMatrix, invert, apply, turnedSize, outputSize, drawFramed, drawStrokes,
   heal, curveFn, curveTable, isLinear, autoAdjust,
@@ -19,7 +21,7 @@ const PREVIEW = coarse ? 1600 : 2048;
 
 const FRESH = Object.freeze({
   adj: {}, filter: null, k: 100, curve: NEUTRAL_CURVE,
-  skin: { ...SKIN_OFF, area: 'face' }, strokes: [], heals: [], geo: NEUTRAL_GEO,
+  skin: { ...SKIN_OFF, area: 'face' }, strokes: [], heals: [], geo: NEUTRAL_GEO, ap: 0, fp: [0.5, 0.5],
 });
 
 let state = FRESH;
@@ -113,13 +115,15 @@ function react(prev) {
   if (prev.curve !== state.curve) need.curve = true;
   if (prev.filter !== state.filter) markFilter();
   if (skinActive(state.skin)) ensureFaces();
+  if (state.ap) ensureDepth();
+  if (prev.fp !== state.fp) need.faces = true;
   schedule();
 }
 function schedule() { frameId ||= requestAnimationFrame(paint); }
 
 const shownGeo = () => (tab === 'recorte' ? { ...state.geo, c: [0, 0, 1, 1] } : state.geo);
 const options = () => ({
-  adj: state.adj, recipe: filterById.get(state.filter)?.recipe, amount: state.k / 100, skin: state.skin,
+  adj: state.adj, recipe: filterById.get(state.filter)?.recipe, amount: state.k / 100, skin: state.skin, dof: blurRadius(state.ap),
 });
 
 const framed = newCanvas(), brushCanvas = newCanvas();
@@ -136,7 +140,7 @@ function paint() {
     need.faces = true;
     layout();
   }
-  if (need.faces) view.setFaces(faceGuides(geo));
+  if (need.faces) { view.setFaces(faceGuides(geo)); view.setDepth(depthGuide(geo)); }
   if (need.brush) {
     if (state.strokes.length) drawStrokes(state.strokes, brushCanvas, photo.w, photo.h, geo);
     else { brushCanvas.width = brushCanvas.height = 1; }
@@ -177,6 +181,30 @@ function faceGuides(geo) {
   return guides;
 }
 
+/** Separa a la persona del fondo una vez por foto, la primera vez que se abre la apertura. */
+function ensureDepth() {
+  if (!photo || photo.depth) return photo?.depth;
+  const p = photo;
+  $('apNote').textContent = 'Separando el fondo…';
+  p.depth = findSubject(p.canvas).then((m) => { p.subject = m; }, () => { p.subject = null; }).then(() => {
+    if (p !== photo) return;
+    p.depthReady = need.faces = true;
+    apNote();
+    paint();
+  });
+  return p.depth;
+}
+function apNote() {
+  $('apNote').textContent = !photo?.depthReady ? 'Desenfoca el fondo como un objetivo luminoso.'
+    : photo.subject ? 'Persona separada del fondo.' : 'No se ha encontrado a nadie: toca en la foto lo que quieras nítido.';
+}
+function depthGuide(geo) {
+  if (!state.ap || !photo.depthReady) return null;
+  const out = newCanvas();
+  drawFramed(photo.subject ?? focusMask(photo.w, photo.h, state.fp), out, photo.w, photo.h, geo, 1024);
+  return out;
+}
+
 function drawHistogram() {
   if (!photo || !$('hist').offsetParent) return;
   const { px } = view.sample({ ...options(), before });
@@ -208,7 +236,7 @@ async function decode(blob) {
 }
 
 let loading = 0;
-async function load(blob, name, restored) {
+async function load(blob, name, restored, edit) {
   const ticket = ++loading;
   toast('Abriendo la foto…', 20000);
   let img;
@@ -228,7 +256,7 @@ async function load(blob, name, restored) {
   img.close?.();
   const pk = Math.min(1, PREVIEW / Math.max(w, h));
   photo = { canvas, healed: null, applied: [], proxy: newCanvas(Math.round(w * pk), Math.round(h * pk)), w, h, name };
-  state = committed = restored ? { ...FRESH, ...restored } : FRESH;
+  state = committed = { ...FRESH, ...restored, ...edit };
   past = []; future = [];
   zoom = { s: 1, x: 0, y: 0 };
   need.frame = need.brush = need.curve = true;
@@ -236,6 +264,8 @@ async function load(blob, name, restored) {
   refreshThumbs();
   faceNote();
   if (tab === 'piel' || skinActive(state.skin)) ensureFaces();
+  apNote();
+  if (state.ap) ensureDepth();
   sync();
   paint();
   toast(k < 1 ? `Foto reducida a ${w} × ${h} para poder editarla aquí` : name);
@@ -358,6 +388,9 @@ const lift = (e) => {
   if (mode === 'heal') {
     const { x, y } = toPhoto(e);
     if (x >= 0 && y >= 0 && x <= 1 && y <= 1) patch({ heals: [...state.heals, { x, y, r: brushR * 0.6 }] }, true);
+  } else if (tab === 'efectos' && state.ap && photo.depthReady && !photo.subject) {
+    const { x, y } = toPhoto(e);
+    patch({ fp: [clamp(x, 0, 1), clamp(y, 0, 1)] }, true);
   } else if (!mode && tab !== 'recorte') {
     if (e.timeStamp - tapAt < 320) { if (zoom.s > 1) { zoom.s = 1; place(); } else zoomAt(e.clientX, e.clientY, 3); tapAt = 0; } else tapAt = e.timeStamp;
   }
@@ -439,6 +472,11 @@ const adjSlider = (s) => slider({
   ...s, get: () => state.adj[s.key] ?? 0, set: (v) => setAdj(s.key, v), track: HUES.has(s.key) ? () => HUE_TRACK : null,
 });
 for (const box of document.querySelectorAll('[data-group]')) box.append(...GROUPS[box.dataset.group].map(adjSlider));
+
+$('aperture').append(slider({ name: 'Apertura simulada', min: 0, max: STOPS.length - 1, get: () => state.ap, set: (ap) => { patch({ ap }); need.faces = true; } }));
+syncers.push(() => showStop());
+const showStop = () => { $('apValue').textContent = state.ap ? stopName(state.ap) : 'Sin desenfoque'; };
+$('aperture').addEventListener('input', showStop);
 
 const SWATCH = { R: '#d9382e', O: '#e8872b', Y: '#e6cf33', G: '#3fa34a', A: '#35b3b3', B: '#2f68d6', P: '#7c46cf', M: '#cf3fa6' };
 for (const [c, name] of COLORS) {
@@ -763,6 +801,27 @@ $('auto').onclick = () => {
   sync();
   toast('Luz y color ajustados. Retócalos en Luz y Color.');
 };
+$('autoLuz').onclick = () => $('auto').click();
+
+let camera;
+$('camera').onclick = () => {
+  if (!view) return;
+  if (mode) setMode(mode);
+  camera ??= createCamera({
+    thumbs: () => thumbs,
+    favs: () => favs,
+    onClose: () => refreshThumbs(),
+    async onShot(canvas, edit) {
+      const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.96));
+      if (!blob) throw new Error('El dispositivo se ha quedado sin memoria.');
+      const d = new Date(), p = (n) => String(n).padStart(2, '0');
+      const name = `lumi-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`;
+      if (!(await load(blob, name, null, edit))) throw new Error('No se ha podido abrir la foto.');
+      toast('Foto hecha. Pulsa Guardar, o sigue retocándola.', 4500);
+    },
+  });
+  camera.open({ filter: state.filter, k: state.k });
+};
 $('theme').onclick = () => {
   const r = document.documentElement;
   const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
@@ -771,6 +830,7 @@ $('theme').onclick = () => {
   drawHistogram();
 };
 addEventListener('keydown', (e) => {
+  if (!$('cam').hidden) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/text|search/.test(e.target.type)) {
     e.preventDefault();
     e.shiftKey ? travel(future, past) : travel(past, future);
@@ -830,6 +890,7 @@ const baseName = () => plain(photo.name.replace(/\.[^.]+$/, '')).replace(/[^\w-]
 /** Revela a tamaño final en un contexto aparte y devuelve el archivo. */
 export async function exportPhoto(type, edge, q) {
   if (skinActive(state.skin)) await ensureFaces();
+  if (state.ap) await ensureDepth();
   const canvas = newCanvas();
   const r = new Renderer(canvas);
   try {
@@ -838,6 +899,7 @@ export async function exportPhoto(type, edge, q) {
     canvas.width = size.w; canvas.height = size.h;
     r.setSource(src);
     r.setFaces(faceGuides(state.geo));
+    r.setDepth(depthGuide(state.geo));
     src.width = src.height = 1; // libera memoria antes de codificar
     if (state.strokes.length) { const b = newCanvas(); drawStrokes(state.strokes, b, photo.w, photo.h, state.geo); r.setBrush(b); }
     r.setCurve(curveTable(state.curve));
@@ -908,4 +970,4 @@ if ('serviceWorker' in navigator && self === top && !window.claude) navigator.se
 boot();
 
 // Puerta para las pruebas de extremo a extremo.
-window.lumi = { load, patch, sync, exportPhoto, buildCube, get state() { return state; }, get view() { return view; }, get thumbs() { return thumbs; }, FILTERS };
+window.lumi = { load, patch, sync, exportPhoto, buildCube, get camera() { return camera?.debug; }, get state() { return state; }, get view() { return view; }, get thumbs() { return thumbs; }, FILTERS };

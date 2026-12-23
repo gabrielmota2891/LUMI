@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { COLLECTIONS, FILTERS, parseRecipe } from '../js/filters.js';
 import { toVector, INDEX } from '../js/params.js';
 import { geoMatrix, invert, apply, outputSize, turnedSize, curveFn, curveTable, NEUTRAL_CURVE, NEUTRAL_GEO, autoAdjust, heal } from '../js/imaging.js';
+import { cropFor, splitZoom, simulate, speedName, SPEEDS } from '../js/camera.js';
 
 test('hay cientos de filtros, con nombres e identificadores únicos', () => {
   assert.equal(COLLECTIONS.length, 12);
@@ -74,4 +75,28 @@ test('el corrector borra una marca y no toca lo de alrededor', () => {
   const mid = data.subarray((60 * W + 60) * 4, (60 * W + 60) * 4 + 3);
   skin(60).slice(0, 3).forEach((v, k) => assert.ok(Math.abs(mid[k] - v) < 6, `${[...mid]}`));
   assert.deepEqual([...data.subarray(0, 4)], corner);
+});
+
+test('cámara: el encuadre respeta proporción, orientación y zoom', () => {
+  assert.deepEqual(cropFor(1920, 1080, 4 / 3), { x: 240, y: 0, w: 1440, h: 1080 });
+  assert.deepEqual(cropFor(1080, 1920, 4 / 3), { x: 0, y: 240, w: 1080, h: 1440 });
+  assert.deepEqual(cropFor(1000, 1000, 1, 4), { x: 375, y: 375, w: 250, h: 250 });
+});
+
+test('cámara: el zoom usa primero la lente y luego el recorte', () => {
+  assert.deepEqual(splitZoom(3, null), { lens: 1, digital: 3 });
+  assert.deepEqual(splitZoom(3, { min: 0.5, max: 5 }), { lens: 3, digital: 1 });
+  assert.deepEqual(splitZoom(10, { min: 0.5, max: 5 }), { lens: 5, digital: 2 });
+});
+
+test('cámara: solo se simula lo que la cámara no controla', () => {
+  const m = { iso: 800, speed: 1 / 60, wb: 7000, focus: null, ev: 1 };
+  const none = simulate(m, {});
+  assert.equal(none.ex, 100); // dos pasos por ISO y uno de exposición
+  assert.ok(none.gr > 0 && none.tp > 0);
+  assert.deepEqual(simulate(m, { iso: true, speed: true, ev: true, wb: true }), {});
+  assert.deepEqual(simulate({ iso: 200, speed: 1 / 60, wb: 5200, focus: null, ev: 0 }, {}), {});
+  assert.deepEqual(simulate({ iso: 100, speed: 1 / 30, wb: null, focus: null, ev: 0 }, {}), {}, 'ISO y velocidad se compensan');
+  assert.deepEqual([1 / 125, 1 / 2.5, 1].map(speedName), ['1/125', '1/2.5', '1 s']);
+  for (let i = 1; i < SPEEDS.length; i++) assert.ok(SPEEDS[i] > SPEEDS[i - 1]);
 });

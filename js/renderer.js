@@ -25,8 +25,9 @@ export class Renderer {
     this.brush = this.texture();
     this.zone = this.texture();
     this.tone = this.texture();
+    this.depth = this.texture();
     this.curve = this.texture();
-    for (const t of [this.brush, this.zone, this.tone]) this.upload(t, new ImageData(1, 1));
+    for (const t of [this.brush, this.zone, this.tone, this.depth]) this.upload(t, new ImageData(1, 1));
     this.vectors = new WeakMap();
   }
 
@@ -137,6 +138,23 @@ export class Renderer {
     for (const k of ['mask', 'avg']) delete this.cache[k];
   }
 
+  /** Fondo en blanco y sujeto en negro, o null para no desenfocar. */
+  setDepth(canvas) {
+    this.hasDepth = !!canvas;
+    if (canvas) this.upload(this.depth, canvas);
+    delete this.cache.bokeh;
+  }
+
+  bokeh(R) {
+    if (this.cache.bokeh === R) return this.targets.bokeh.tex[0];
+    // Un fondo borroso no necesita toda la resolución.
+    const k = Math.min(1, 1400 / Math.max(this.w, this.h));
+    const out = this.target('bokeh', Math.max(1, Math.round(this.w * k)), Math.max(1, Math.round(this.h * k)));
+    this.draw('BOKEH', out, { src: this.src, depth: this.depth }, { R, size: [this.w, this.h] });
+    this.cache.bokeh = R;
+    return out.tex[0];
+  }
+
   setBrush(canvas) { this.upload(this.brush, canvas); }
 
   /** `table`: Uint8ClampedArray de 256 RGBA, o null si la curva es neutra. */
@@ -222,21 +240,23 @@ export class Renderer {
   /**
    * @param {object} o adj, recipe, amount (0..1), skin, showMask, split (-1 = no), into (framebuffer)
    */
-  render({ adj, recipe, amount = 1, skin, showMask = false, split = -1, before = false, fast = false, into = null }) {
+  render({ adj, recipe, amount = 1, skin, showMask = false, split = -1, before = false, fast = false, dof = 0, into = null }) {
     const none = showMask || before;
     const A = none ? ZERO : this.vector(adj);
     const F = none ? ZERO : this.vector(recipe);
     const src = before || !skin ? this.src : this.skinTexture(skin, showMask);
     const detail = !fast && any(['tx', 'nr'], A, F);
     const tone = !fast && any(['hi', 'sh', 'cl', 'dh'], A, F);
+    const blur = dof > 0 && this.hasDepth && !none;
     const glow = any(['gl', 'hl'], A, F);
     const [Ad, Bd] = detail ? this.guided('gDetail', 0.9, 0.0012) : [this.brush, this.brush];
     const [At, Bt] = tone ? this.guided('gTone', 5, 0.012) : [this.brush, this.brush];
     this.draw('DEVELOP', into, {
       src, orig: this.src, Ad, Bd, At, Bt, curve: this.curve,
+      bokeh: blur ? this.bokeh(dof) : this.brush,
       glow: glow ? this.blurInto('glow', 'BRIGHT', 5) : this.brush,
     }, {
-      A, F, amount: recipe && !none ? amount : 0, hasDetail: +detail, hasTone: +tone,
+      A, F, amount: recipe && !none ? amount : 0, hasDetail: +detail, hasTone: +tone, hasDof: +blur,
       useCurve: none ? 0 : this.useCurve || 0, split, seed: 3.7, size: [this.w, this.h],
     });
   }

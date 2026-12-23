@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>Lumi</title>
-<meta name="claude:search" content="Lumi es un editor de fotos en español que funciona en el navegador. Se abre una foto y se revela con 240 filtros en forma de hoja de contactos, ajustes de luz, color, curva y detalle, limpieza de piel con pincel y corrector, recorte y exportación. Interfaz neutra de laboratorio con modo claro y oscuro, al estilo de Lightroom o VSCO.">
+<meta name="claude:search" content="Lumi es un editor de fotos en español que funciona en el navegador. Se abre una foto y se revela con 240 filtros en forma de hoja de contactos, ajustes de luz, color, curva y detalle, limpieza de piel con pincel y corrector, recorte y exportación. Incluye cámara con filtros en vivo, zoom y modo manual. Interfaz neutra de laboratorio con modo claro y oscuro, al estilo de Lightroom o VSCO.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Editor de fotos con 240 filtros de autor, ajustes de revelado y retoque de piel. Las fotos no salen de tu dispositivo.">
+<meta name="description" content="Editor de fotos con 240 filtros de autor, ajustes de revelado y retoque de piel y cámara manual. Las fotos no salen de tu dispositivo.">
 <meta name="theme-color" content="#d6d6d4" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1b1b1b" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.json">
@@ -28,11 +28,18 @@
 <symbol id="i-turn" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 1 2 5M5 7v5h5"/></symbol>
 <symbol id="i-fliph" viewBox="0 0 24 24"><path d="M12 3v18M9 7v10H3zM15 7v10h6z"/></symbol>
 <symbol id="i-flipv" viewBox="0 0 24 24"><path d="M3 12h18M7 9h10V3zM7 15h10v6z"/></symbol>
+<symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4zM12 10a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 6 13.500h5L10 21l8-11h-5.500z"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM9.300 4v16M14.700 4v16M4 9.300h16M4 14.700h16"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 6a7.500 7.500 0 1 0 0 15 7.500 7.500 0 0 0 0-15zM12 9.500v4l2.500 2M9.500 3h5"/></symbol>
+<symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4.500M20 13a8 8 0 0 1-14 4.500M18.500 2.500v4.500H14M5.500 21.500V17H10"/></symbol>
 </defs></svg>
 
 <header>
   <h1>Lumi</h1>
   <button id="open" class="solid"><svg><use href="#i-open"/></svg>Abrir foto</button>
+  <button id="camera" class="solid"><svg><use href="#i-cam"/></svg>Cámara</button>
   <input id="file" type="file" accept="image/*" hidden>
   <button id="examples" popovertarget="samples" class="wide">Ejemplos</button>
   <span class="gap"></span>
@@ -82,6 +89,7 @@
   <aside id="tools" aria-label="Ajustes">
     <canvas id="hist" width="256" height="72" role="img" aria-label="Histograma"></canvas>
     <section data-panel="luz">
+      <button id="autoLuz"><svg><use href="#i-auto"/></svg>Ajuste automático</button>
       <div data-group="luz"></div>
       <h2>Curva de tonos</h2>
       <div id="curveTabs" class="seg"></div>
@@ -115,7 +123,7 @@
       <button id="skinClear">Quitar pinceladas y correcciones</button>
     </section>
     <section data-panel="detalle"><div data-group="detalle"></div></section>
-    <section data-panel="efectos"><div data-group="efectos"></div></section>
+    <section data-panel="efectos"><div id="aperture"></div><p class="note"><b id="apValue"></b>. <span id="apNote"></span></p><div data-group="efectos"></div></section>
     <section data-panel="recorte">
       <div id="ratios" class="opts"></div>
       <div id="straighten"></div>
@@ -129,6 +137,40 @@
     <footer><button id="reset">Volver al original</button></footer>
   </aside>
 </main>
+
+<section id="cam" role="dialog" aria-modal="true" aria-label="Cámara" hidden>
+  <div class="cam-top">
+    <button id="camClose" class="icon" aria-label="Cerrar cámara"><svg><use href="#i-close"/></svg></button>
+    <span class="gap"></span>
+    <select id="camLens" aria-label="Elegir cámara" hidden></select>
+    <button id="camTorch" class="icon" aria-label="Linterna" hidden><svg><use href="#i-bolt"/></svg></button>
+    <button id="camTimer" aria-label="Temporizador"><svg><use href="#i-clock"/></svg><span>No</span></button>
+    <button id="camGrid" class="icon" aria-label="Cuadrícula"><svg><use href="#i-grid"/></svg></button>
+    <button id="camRatio" aria-label="Proporción"></button>
+  </div>
+  <div id="camStage">
+    <video id="camVideo" playsinline muted></video>
+    <div id="camBox"><canvas id="camView" width="1" height="1"></canvas><div id="camLines" hidden></div><i id="camTap" hidden></i><b id="camCount" aria-live="assertive"></b><div id="camBlink"></div></div>
+    <p id="camSay" role="status"></p>
+    <div id="camFail" hidden><p id="camWhy" role="alert"></p><button id="camRetry">Volver a intentar</button></div>
+  </div>
+  <div class="cam-ctl">
+    <div class="cam-zoom"><div id="camZooms"></div><input id="camZoom" type="range" min="0" max="100" step="0.5" aria-label="Zoom"><output id="camZoomVal"></output></div>
+    <div class="cam-filters">
+      <select id="camSet" aria-label="Colección de filtros"></select>
+      <input id="camForce" type="range" min="0" max="100" aria-label="Fuerza del filtro">
+      <div id="camStrip" class="scroll"></div>
+    </div>
+    <div id="camParams" class="scroll"></div>
+    <div class="cam-dial"><button id="camAutoOne">Auto</button><input id="camDial" type="range" step="1"><span id="camReal"></span></div>
+    <p class="note" id="camNote"></p>
+    <div class="cam-shoot">
+      <div id="camModes" class="seg"><button data-mode="auto">Auto</button><button data-mode="manual">Manual</button></div>
+      <button id="camShoot" aria-label="Hacer foto"></button>
+      <button id="camFlip" aria-label="Cambiar entre cámara trasera y delantera"><svg><use href="#i-swap"/></svg>Cambiar</button>
+    </div>
+  </div>
+</section>
 
 <dialog id="saveDlg" aria-labelledby="saveTitle">
   <form method="dialog">

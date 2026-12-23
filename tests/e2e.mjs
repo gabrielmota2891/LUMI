@@ -18,7 +18,8 @@ const server = createServer(async (q, r) => {
 }).listen(0);
 await new Promise((ok) => server.once('listening', ok));
 const url = `http://localhost:${server.address().port}/`;
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+  '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 
 async function open(viewport = { width: 1440, height: 900 }) {
   const ctx = await browser.newContext({ viewport, acceptDownloads: true, serviceWorkers: 'block' });
@@ -212,6 +213,103 @@ const tests = {
     await page.setInputFiles('#file', { name: 'nota.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('hola') });
     await page.waitForFunction(() => /No se puede abrir/.test(document.getElementById('toast').textContent));
     assert.ok((await mean(page))[0] > 1);
+    return page;
+  },
+
+  async 'cámara: dispara con filtro, zoom y apertura, y se apaga'() {
+    const page = await open();
+    await page.evaluate(() => { const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); navigator.mediaDevices.getUserMedia = async (c) => (window.testStream = await g(c)); });
+    await page.click('#camera');
+    await page.waitForFunction(() => document.getElementById('camView').width > 10, null, { timeout: 20000 });
+    await page.click('#camZooms >> text=2×');
+    await page.click('#camStrip >> text=Marfil');
+    await page.click('#camParams [data-p=ap]');
+    await page.locator('#camDial').fill('7');
+    await page.waitForFunction(() => lumi.camera.depth, null, { timeout: 40000 });
+    await page.click('#camShoot');
+    await page.waitForFunction(() => document.getElementById('cam').hidden, null, { timeout: 30000 });
+    const s = await page.evaluate(() => ({ f: lumi.state.filter, ap: lumi.state.ap, live: testStream.getTracks().map((t) => t.readyState) }));
+    assert.deepEqual(s, { f: 'marfil', ap: 7, live: ['ended'] });
+    assert.match(await page.textContent('#info'), /^1440 × 1080/); // 2× sobre 2880 × 2160
+    return page;
+  },
+
+  async 'cámara: los controles reales llegan a la cámara y automático los suelta'() {
+    const page = await open();
+    await page.evaluate(() => {
+      window.sent = [];
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = Object.assign(document.createElement('canvas'), { width: 640, height: 480 }), x = c.getContext('2d');
+        setInterval(() => { x.fillStyle = `hsl(${Date.now() / 20 % 360} 50% 50%)`; x.fillRect(0, 0, 640, 480); }, 40);
+        const s = c.captureStream(25), [t] = s.getVideoTracks(), now = { zoom: 1, iso: 125, exposureTime: 200 };
+        t.getCapabilities = () => ({ iso: { min: 50, max: 3200, step: 1 }, exposureTime: { min: 1, max: 3000, step: 1 }, exposureMode: ['continuous', 'manual'], zoom: { min: 1, max: 4, step: 0.1 }, exposureCompensation: { min: -2, max: 2, step: 0.1 } });
+        t.getSettings = () => ({ ...now });
+        t.applyConstraints = async (k) => { const a = k.advanced[0]; sent.push(a); Object.assign(now, a); };
+        return s;
+      };
+    });
+    await page.click('#camera');
+    await page.click('#camModes [data-mode=manual]');
+    await page.waitForFunction(() => document.getElementById('camReal').textContent === 'Control real');
+    await page.locator('#camDial').fill('9'); // ISO 400
+    await page.click('#camParams [data-p=speed]');
+    await page.locator('#camDial').fill('0');
+    await page.click('#camZooms >> text=2×');
+    await page.waitForTimeout(400);
+    let last = await page.evaluate(() => sent.at(-1));
+    assert.equal(last.exposureMode, 'manual');
+    assert.equal(last.iso, 400);
+    assert.equal(last.exposureTime, 1);
+    assert.equal(last.zoom, 2);
+    assert.deepEqual(await page.evaluate(() => [lumi.camera.adj, lumi.camera.digital]), [{}, 1], 'no se simula lo que es real');
+    await page.click('#camModes [data-mode=auto]');
+    await page.waitForTimeout(300);
+    last = await page.evaluate(() => sent.at(-1));
+    assert.equal(last.exposureMode, 'continuous');
+    assert.equal(last.iso, undefined);
+    await page.click('#camClose');
+    return page;
+  },
+
+  async 'cámara: exposición larga simulada y permiso denegado'() {
+    const page = await open();
+    await page.evaluate(() => {
+      const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.deny = false;
+      navigator.mediaDevices.getUserMedia = async (c) => {
+        if (deny) throw new DOMException('no', 'NotAllowedError');
+        const s = await g({ video: { width: 640, height: 480 } }), t = s.getVideoTracks()[0], caps = t.getCapabilities();
+        t.getCapabilities = () => ({ ...caps, exposureTime: undefined });
+        return s;
+      };
+    });
+    await page.click('#camera');
+    await page.click('#camModes [data-mode=manual]');
+    await page.waitForFunction(() => document.getElementById('camView').width > 10);
+    await page.click('#camParams [data-p=speed]');
+    await page.locator('#camDial').evaluate((n) => { n.value = n.max; n.dispatchEvent(new Event('input')); });
+    assert.equal(await page.textContent('#camParams [data-p=speed] b'), '2 s');
+    assert.equal(await page.textContent('#camReal'), 'Simulado');
+    const t = Date.now();
+    await page.click('#camShoot');
+    await page.waitForFunction(() => document.getElementById('cam').hidden, null, { timeout: 30000 });
+    assert.ok(Date.now() - t > 1900);
+    assert.equal(await page.evaluate(() => lumi.state.adj.ex), 100);
+    await page.evaluate(() => { deny = true; });
+    await page.click('#camera');
+    await page.waitForFunction(() => /No hay permiso/.test(document.getElementById('camWhy').textContent));
+    assert.ok(await page.locator('#camShoot').isDisabled());
+    await page.click('#camClose');
+    assert.ok(await page.locator('#cam').isHidden());
+    return page;
+  },
+
+  async 'cámara en móvil pequeño: el visor cabe y nada se desborda'() {
+    const page = await open({ width: 360, height: 640 });
+    await page.click('#camera');
+    await page.click('#camModes [data-mode=manual]');
+    await page.waitForFunction(() => document.getElementById('camView').width > 10);
+    const r = await page.evaluate(() => [document.documentElement.scrollWidth, document.getElementById('cam').scrollHeight, document.getElementById('camBox').getBoundingClientRect().height, document.getElementById('camShoot').getBoundingClientRect().bottom]);
+    assert.ok(r[0] <= 360 && r[1] <= 640 && r[2] > 150 && r[3] <= 640, `${r}`);
     return page;
   },
 

@@ -135,6 +135,24 @@ void main(){
   o = vec4(clamp(r, 0., 1.), 1.);
 }`;
 
+// --- Apertura simulada ---------------------------------------------------------
+// Disco de 64 muestras. Las de la persona casi no pesan, para que no deje cerco,
+// y las luces pesan más, para que se abran en círculos como en una lente.
+export const BOKEH = `${HEAD}
+uniform sampler2D src, depth; uniform float R; uniform vec2 size; out vec4 o;
+void main(){
+  float bg = smoothstep(.2, .8, texture(depth, uv).r), side = min(size.x, size.y);
+  float r = R * max(bg, .08), lod = max(0., log2(.24 * r * side)), n = 0.; vec3 s = vec3(0.);
+  for (int i = 0; i < 64; i++) {
+    float q = sqrt((float(i) + .5) / 64.), t = float(i) * 2.399963;
+    vec2 p = uv + vec2(cos(t), sin(t)) * q * r * side / size;
+    vec3 c = textureLod(src, p, lod).rgb;
+    float w = (smoothstep(.25, .8, texture(depth, p).r) + .004) * (1. + 5. * pow(luma(c), 6.));
+    s += c * w; n += w;
+  }
+  o = vec4(s / n, bg);
+}`;
+
 // --- Revelado ----------------------------------------------------------------
 const DEFS = KEYS.map((k, i) => `#define k_${k} ${i}`).join('\n');
 
@@ -203,6 +221,7 @@ vec3 grade(vec3 c, float P[N]){
 }`;
 
 export const DEVELOP = `${HEAD}${GRADE}
+uniform sampler2D bokeh; uniform float hasDof;
 uniform sampler2D src, orig, Ad, Bd, At, Bt, glow, curve;
 uniform float A[N], F[N];
 uniform float amount, hasDetail, hasTone, useCurve, split, seed;
@@ -219,12 +238,14 @@ void main(){
   vec3 c = texture(src, uv).rgb;
   float ca = SUM(k_ca);
   if (ca > 0.) { vec2 d = rel * ca * .022; c.r = texture(src, uv - d).r; c.b = texture(src, uv + d).b; }
+  float sharp = 1.;
+  if (hasDof > .5) { vec4 b = texture(bokeh, uv); c = mix(c, b.rgb, b.a); sharp = 1. - b.a; }
   float y = luma(c), sp = SUM(k_sp);
   vec3 fine = vec3(0.);
   if (sp > 0.) {
     vec2 p = max(1., min(size.x, size.y) / 1100.) / size;
     vec3 b = (texture(src, uv + p*vec2(1,0)).rgb + texture(src, uv - p*vec2(1,0)).rgb + texture(src, uv + p*vec2(0,1)).rgb + texture(src, uv - p*vec2(0,1)).rgb) * .25;
-    float e = luma(c - b); fine = vec3(clamp(e, -.12, .12) * sp * 1.8);
+    float e = luma(c - b); fine = vec3(clamp(e, -.12, .12) * sp * 1.8 * sharp);
   }
   if (hasDetail > .5) {
     vec3 q = texture(Ad, uv).rgb * (y - .5) + texture(Bd, uv).rgb + .5;

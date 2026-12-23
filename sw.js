@@ -1,7 +1,7 @@
 // Red primero (para recibir siempre la última versión) y copia local sin conexión.
-const CACHE = 'lumi-1';
+const CACHE = 'lumi-2';
 const CORE = ['./', 'css/app.css', 'manifest.json', 'icons/icon-192.png',
-  ...['app', 'params', 'filters', 'shaders', 'renderer', 'imaging', 'faces'].map((f) => `js/${f}.js`),
+  ...['app', 'params', 'filters', 'shaders', 'renderer', 'imaging', 'faces', 'camera', 'depth'].map((f) => `js/${f}.js`),
   ...['cafe', 'gata', 'despegue'].map((f) => `samples/${f}.jpg`)];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
