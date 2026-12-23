@@ -32,7 +32,11 @@ struct Viewfinder: UIViewRepresentable {
         let v = MTKView(frame: .zero, device: context.coordinator.device)
         v.framebufferOnly = false
         v.colorPixelFormat = .bgra8Unorm
+        #if targetEnvironment(simulator)
+        v.preferredFramesPerSecond = 4 // imagen fija y, a veces, sin gráfica
+        #else
         v.preferredFramesPerSecond = 30
+        #endif
         v.autoResizeDrawable = true
         v.backgroundColor = .black
         (v.layer as? CAMetalLayer)?.colorspace = Look.sRGB
