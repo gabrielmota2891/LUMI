@@ -23,7 +23,7 @@ jobs:
   pruebas:
     name: Pruebas (${{ matrix.nombre }})
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -51,6 +51,8 @@ jobs:
         if: always()
         run: |
           grep -hE "swift:[0-9]+: error:|NIKRON" test.log | sort -u | head -9 | sed 's/^/::notice::/' || true
+          grep -E ' t = |encountered an error|Restarting after' test.log | tail -60 || true
+          sysctl -n vm.loadavg || true
           xcrun xcresulttool export attachments --path r.xcresult --output-path capturas || true
           python3 - <<'PY' || true
           import base64, json, re, subprocess

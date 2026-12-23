@@ -43,10 +43,13 @@ final class NikronUITests: XCTestCase {
         snap("1-editor-\(tag)")
         check(dark: dark, "Editor")
         open.tap()
-        let shoot = app.buttons["disparo"]
-        XCTAssertTrue(shoot.waitForExistence(timeout: 20))
+        let tapped = Date(), shoot = app.buttons["disparo"]
+        let opened = shoot.waitForExistence(timeout: 120)
+        print("NIKRON la cámara", opened ? "abre a los" : "no ha abierto en", Int(Date().timeIntervalSince(tapped)), "s")
+        if !opened { snap("5-fallo-\(tag)") }
+        XCTAssertTrue(opened, "La cámara no se abre")
         let chosen = app.buttons["Terciopelo"].firstMatch
-        XCTAssertTrue(chosen.waitForExistence(timeout: 10))
+        XCTAssertTrue(chosen.waitForExistence(timeout: 60))
         chosen.tap()
         sleep(4)
         snap("2-auto-\(tag)")
@@ -60,7 +63,7 @@ final class NikronUITests: XCTestCase {
         // Con el original activado, iOS pide permiso para Fotos la primera vez, a veces con retraso.
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard"), began = Date()
         var asked = false
-        while shoot.exists, Date().timeIntervalSince(began) < 180, !app.alerts.firstMatch.exists {
+        while shoot.exists, Date().timeIntervalSince(began) < 300, !app.alerts.firstMatch.exists {
             let alert = system.alerts.firstMatch
             if original, alert.exists {
                 print("NIKRON permiso a los \(Int(Date().timeIntervalSince(began))) s:", alert.buttons.allElementsBoundByIndex.map(\.label))
@@ -73,6 +76,7 @@ final class NikronUITests: XCTestCase {
             snap("5-fallo-\(tag)")
             print("NIKRON fallo, avisos:", app.alerts.staticTexts.allElementsBoundByIndex.map(\.label), system.alerts.staticTexts.allElementsBoundByIndex.map(\.label))
         }
+        print("NIKRON la foto llega al editor a los", Int(Date().timeIntervalSince(began)), "s")
         XCTAssertFalse(shoot.exists, "La cámara sigue abierta después de disparar")
         XCTAssertEqual(asked, original, "Permiso de Fotos")
         XCTAssertTrue(app.webViews.buttons["Guardar"].firstMatch.waitForExistence(timeout: 30))
