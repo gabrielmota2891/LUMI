@@ -1,0 +1,14 @@
+{
+  "name": "Lumi",
+  "short_name": "Lumi",
+  "description": "Editor de fotos con filtros de autor y retoque de piel",
+  "lang": "es",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#1b1b1b",
+  "theme_color": "#1b1b1b",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

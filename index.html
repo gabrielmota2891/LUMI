@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Lumi</title>
+<meta name="claude:search" content="Lumi es un editor de fotos en español que funciona en el navegador. Se abre una foto y se revela con 240 filtros en forma de hoja de contactos, ajustes de luz, color, curva y detalle, limpieza de piel con pincel y corrector, recorte y exportación. Interfaz neutra de laboratorio con modo claro y oscuro, al estilo de Lightroom o VSCO.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Editor de fotos con 240 filtros de autor, ajustes de revelado y retoque de piel. Las fotos no salen de tu dispositivo.">
+<meta name="theme-color" content="#d6d6d4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1b1b" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..110,400..700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script>try{const t=localStorage.getItem('lumi-tema');if(t)document.documentElement.dataset.theme=t}catch{}</script>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9.5h.01"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3" transform="translate(0 -2)"/></symbol>
+<symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 3 5 5-5 5M20 8H10a6 6 0 0 0 0 12h3"/></symbol>
+<symbol id="i-auto" viewBox="0 0 24 24"><path d="m4 20 11-11M13 7l4 4M18 3v4M16 5h4M7 4v3M5.500 5.500h3M19 14v3M17.500 15.500h3"/></symbol>
+<symbol id="i-split" viewBox="0 0 24 24"><path d="M12 3v18M4 6h16v12H4z"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></symbol>
+<symbol id="i-theme" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16zM12 4a8 8 0 0 1 0 16"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 4 2.500 5.200 5.700.7-4.200 3.900 1.100 5.600L12 16.600l-5.100 2.800L8 13.800 3.800 9.900l5.700-.7z"/></symbol>
+<symbol id="i-turn" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 1 2 5M5 7v5h5"/></symbol>
+<symbol id="i-fliph" viewBox="0 0 24 24"><path d="M12 3v18M9 7v10H3zM15 7v10h6z"/></symbol>
+<symbol id="i-flipv" viewBox="0 0 24 24"><path d="M3 12h18M7 9h10V3zM7 15h10v6z"/></symbol>
+</defs></svg>
+
+<header>
+  <h1>Lumi</h1>
+  <button id="open" class="solid"><svg><use href="#i-open"/></svg>Abrir foto</button>
+  <input id="file" type="file" accept="image/*" hidden>
+  <button id="examples" popovertarget="samples" class="wide">Ejemplos</button>
+  <span class="gap"></span>
+  <button id="undo" class="icon" aria-label="Deshacer" title="Deshacer (Ctrl Z)"><svg><use href="#i-undo"/></svg></button>
+  <button id="redo" class="icon" aria-label="Rehacer" title="Rehacer (Ctrl Mayús Z)"><svg><use href="#i-redo"/></svg></button>
+  <button id="auto" class="icon" aria-label="Ajuste automático" title="Ajuste automático"><svg><use href="#i-auto"/></svg></button>
+  <button id="before" class="icon" aria-label="Ver el original mientras se mantiene pulsado" title="Mantén pulsado para ver el original"><svg><use href="#i-eye"/></svg></button>
+  <button id="split" class="icon" aria-label="Comparar antes y después" aria-pressed="false" title="Comparar antes y después"><svg><use href="#i-split"/></svg></button>
+  <button id="theme" class="icon" aria-label="Cambiar entre modo claro y oscuro" title="Modo claro u oscuro"><svg><use href="#i-theme"/></svg></button>
+  <button id="export" class="mark">Guardar</button>
+</header>
+<div id="samples" popover></div>
+
+<main id="app" data-tab="filtros">
+  <section id="stage" aria-label="Foto">
+    <div id="frame">
+      <canvas id="view"></canvas>
+      <div id="handle" role="slider" tabindex="0" aria-label="Línea de comparación" aria-valuemin="0" aria-valuemax="100" hidden></div>
+      <div id="crop" hidden><div id="rect" tabindex="0" role="group" aria-label="Recorte: mueve con las flechas"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div>
+    </div>
+    <div id="ring" hidden></div>
+    <p id="info"></p>
+    <button id="fit" hidden>Encajar</button>
+    <p id="toast" role="status"></p>
+    <div id="drop" hidden>Suelta la foto aquí</div>
+  </section>
+
+  <nav id="tabs" role="tablist" aria-label="Herramientas">
+    <button role="tab" data-tab="filtros">Filtros</button>
+    <button role="tab" data-tab="luz">Luz</button>
+    <button role="tab" data-tab="color">Color</button>
+    <button role="tab" data-tab="piel">Piel</button>
+    <button role="tab" data-tab="detalle">Detalle</button>
+    <button role="tab" data-tab="efectos">Efectos</button>
+    <button role="tab" data-tab="recorte">Recorte</button>
+  </nav>
+
+  <aside id="filters" aria-label="Filtros">
+    <div class="bar">
+      <input id="search" type="search" placeholder="Buscar entre 240 filtros" aria-label="Buscar filtros">
+      <div id="chips" class="scroll"></div>
+      <div id="amountBox"></div>
+    </div>
+    <div id="sheet"></div>
+  </aside>
+
+  <aside id="tools" aria-label="Ajustes">
+    <canvas id="hist" width="256" height="72" role="img" aria-label="Histograma"></canvas>
+    <section data-panel="luz">
+      <div data-group="luz"></div>
+      <h2>Curva de tonos</h2>
+      <div id="curveTabs" class="seg"></div>
+      <svg id="curve" viewBox="-5 -5 110 110" aria-label="Curva de tonos"></svg>
+      <p class="note">Toca para añadir un punto. Doble toque o Supr para quitarlo.</p>
+      <button id="curveReset">Restablecer curva</button>
+    </section>
+    <section data-panel="color">
+      <div data-group="color"></div>
+      <h2>Mezclador de color</h2>
+      <div id="swatches"></div>
+      <div id="mixer"></div>
+      <h2>Tono dividido</h2>
+      <div data-group="tono"></div>
+    </section>
+    <section data-panel="piel">
+      <h2>Limpiar piel</h2>
+      <div id="skinPresets" class="opts"></div>
+      <div id="skinSliders"></div>
+      <h2>Dónde actúa</h2>
+      <div id="skinArea" class="opts"></div>
+      <p class="note" id="faceNote"></p>
+      <label class="check"><input id="skinShow" type="checkbox"> Ver la zona en rojo</label>
+      <div class="opts" id="brushes">
+        <button data-mode="add" aria-pressed="false">Pintar zona</button>
+        <button data-mode="rem" aria-pressed="false">Borrar zona</button>
+        <button data-mode="heal" aria-pressed="false">Quitar grano</button>
+      </div>
+      <div id="brushSize"></div>
+      <p class="note" id="brushNote"></p>
+      <button id="skinClear">Quitar pinceladas y correcciones</button>
+    </section>
+    <section data-panel="detalle"><div data-group="detalle"></div></section>
+    <section data-panel="efectos"><div data-group="efectos"></div></section>
+    <section data-panel="recorte">
+      <div id="ratios" class="opts"></div>
+      <div id="straighten"></div>
+      <div class="opts">
+        <button id="turn"><svg><use href="#i-turn"/></svg>Girar</button>
+        <button id="flipH"><svg><use href="#i-fliph"/></svg>Voltear</button>
+        <button id="flipV"><svg><use href="#i-flipv"/></svg>Invertir</button>
+      </div>
+      <button id="cropReset">Restablecer encuadre</button>
+    </section>
+    <footer><button id="reset">Volver al original</button></footer>
+  </aside>
+</main>
+
+<dialog id="saveDlg" aria-labelledby="saveTitle">
+  <form method="dialog">
+    <h2 id="saveTitle">Guardar foto</h2>
+    <label>Formato <select id="format"><option value="image/jpeg">JPEG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select></label>
+    <label>Tamaño <select id="edge"></select></label>
+    <div id="qualityBox"></div>
+    <p class="note">La foto se revela en tu dispositivo y no se envía a ningún sitio. El archivo sale sin ubicación ni datos de cámara.</p>
+    <p id="saveErr" role="alert"></p>
+    <div class="row"><button id="saveGo" type="button" class="mark">Guardar foto</button><button id="saveCube" type="button" title="Para usar el mismo color en Photoshop, Premiere, DaVinci…">Guardar color como LUT</button><button>Cerrar</button></div>
+  </form>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
