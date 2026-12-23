@@ -27,10 +27,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: # las de pantalla necesitan un Mac con gráfica
+        include:
           - { nombre: editor y cálculos, mac: macos-15-intel, solo: NikronTests }
-          - { nombre: pantalla en claro, mac: macos-26, solo: NikronUITests/NikronUITests/testShootFromCameraToEditor }
-          - { nombre: pantalla en oscuro, mac: macos-26, solo: NikronUITests/NikronUITests/testShootInDarkMode }
+          - { nombre: pantalla en claro, mac: macos-15-intel, solo: NikronUITests/NikronUITests/testShootFromCameraToEditor }
+          - { nombre: pantalla en oscuro, mac: macos-15-intel, solo: NikronUITests/NikronUITests/testShootInDarkMode }
     steps:
       - uses: actions/checkout@v4
       - name: Probar
@@ -38,11 +38,18 @@ jobs:
           set -o pipefail
           sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           id=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=[x for k,v in json.load(sys.stdin)['devices'].items() if 'iOS' in k for x in v];print(([x for x in d if '17 Pro Max' in x['name']] or [x for x in d if 'Pro Max' in x['name']] or d)[-1]['udid'])")
-          xcodebuild test -project ios/Nikron.xcodeproj -scheme Nikron -destination "id=$id" -only-testing:${{ matrix.solo }} -parallel-testing-enabled NO -resultBundlePath r.xcresult CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep --line-buffered -E "error:|Test Case|NIKRON|TEST (SUCC|FAIL)|BUILD"
+          # Arrancado y asentado antes de probar: en frío, abrir la app agota el tiempo de espera.
+          xcrun simctl boot "$id" || true
+          comun="-project ios/Nikron.xcodeproj -scheme Nikron -destination id=$id -only-testing:${{ matrix.solo }} CODE_SIGNING_ALLOWED=NO"
+          xcodebuild build-for-testing $comun 2>&1 | tee build.log | grep --line-buffered -E "error:|TEST BUILD"
+          xcrun simctl bootstatus "$id"
+          app=$(find ~/Library/Developer/Xcode/DerivedData -path '*Debug-iphonesimulator/Nikron.app' -maxdepth 6 | head -1)
+          xcrun simctl install "$id" "$app" && xcrun simctl launch "$id" app.nikron.camera && sleep 25 && xcrun simctl terminate "$id" app.nikron.camera
+          xcodebuild test-without-building $comun -parallel-testing-enabled NO -resultBundlePath r.xcresult 2>&1 | tee test.log | grep --line-buffered -E "error:|Test Case|NIKRON|TEST (SUCC|FAIL|EXEC)"
       - name: Resumen
         if: always()
         run: |
-          grep -hE "error:|NIKRON" test.log | sort -u | head -9 | sed 's/^/::notice::/' || true
+          grep -hE "swift:[0-9]+: error:|NIKRON" test.log | sort -u | head -9 | sed 's/^/::notice::/' || true
           xcrun xcresulttool export attachments --path r.xcresult --output-path capturas || true
           python3 - <<'PY' || true
           import base64, json, re, subprocess
