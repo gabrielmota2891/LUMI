@@ -50,6 +50,30 @@ La foto sale del vídeo de la cámara a la máxima resolución que ofrezca el na
 
 En iPhone, Safari no permite controlar ISO ni velocidad. Nikron usa ahí la cámara que reúne todas las lentes, así que el zoom cambia de una a otra, y «Guardar» abre la hoja de compartir para llevar la foto a Fotos.
 
+## App de iPhone
+
+`ios/` contiene la app nativa. La cámara es propia (AVFoundation) y el editor es esta misma web, que Xcode copia dentro de la app al compilar.
+
+Para instalarla en tu iPhone hacen falta un Mac con Xcode 16 o posterior (compatible con el iOS del móvil) e iOS 18 o posterior:
+
+1. Abre `ios/Nikron.xcodeproj`.
+2. En el proyecto, target **Nikron**, pestaña **Signing & Capabilities**, elige tu equipo. Sirve un Apple ID gratuito. Si el identificador `app.nikron.camera` está ocupado, pon otro.
+3. Conecta el iPhone por cable, acepta «Confiar» y activa el **Modo de desarrollador** en Ajustes, Privacidad y seguridad.
+4. Elige tu iPhone arriba y pulsa **Run**. Si iOS no abre la app, confía en tu certificado en Ajustes, General, VPN y gestión de dispositivos.
+
+Con un Apple ID gratuito la app caduca a los 7 días y hay que volver a pulsar Run. Con el programa de desarrolladores de Apple dura un año y se puede publicar.
+
+| Control | En la app nativa |
+| --- | --- |
+| ISO, velocidad, enfoque, blancos y exposición | Reales |
+| Zoom | Cambia de lente. En manual se usa cada lente por separado, porque iOS no deja ajustar a mano la cámara combinada |
+| Apertura | Simulada: la lente es fija |
+| Resolución | El original se guarda a la máxima que dé la cámara. El editor trabaja con 24 MP como mucho, o 16,7 si el sistema no admite más |
+
+En el visor, los filtros muestran su color. El grano, el viñeteado y los brillos se añaden al abrir la foto en el editor.
+
+`.github/workflows/ios.yml` compila la app y pasa sus pruebas en un simulador en cada cambio.
+
 ## Añadir un filtro
 
 Una línea en `js/filters.js`, dentro de su colección:
