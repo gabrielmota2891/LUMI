@@ -37,6 +37,16 @@ jobs:
         run: |
           grep -hE "error:|NIKRON" test.log | sort -u | head -9 | sed 's/^/::notice::/' || true
           xcrun xcresulttool export attachments --path r.xcresult --output-path capturas || true
+          python3 - <<'PY' || true
+          import base64, json, re, subprocess
+          for t in json.load(open('capturas/manifest.json')):
+              for a in t['attachments']:
+                  name = a.get('suggestedHumanReadableName', '')
+                  if not re.match(r'[1-9]-', name): continue
+                  subprocess.run(['sips', '-Z', '760', '-s', 'format', 'jpeg', '-s', 'formatOptions', '55', 'capturas/' + a['exportedFileName'], '--out', 'mini.jpg'], capture_output=True)
+                  data = base64.b64encode(open('mini.jpg', 'rb').read()).decode()
+                  for i in range(0, len(data), 4000): print('CAPTURA', name.split('_')[0], i // 4000, data[i:i + 4000])
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

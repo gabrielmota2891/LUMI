@@ -10,22 +10,18 @@ final class NikronUITests: XCTestCase {
     }
 
     func testShootFromCameraToEditor() {
-        journey(.light)
+        journey(.light, original: true)
     }
     func testShootInDarkMode() {
-        journey(.dark)
+        journey(.dark, original: false)
     }
 
-    private func journey(_ look: XCUIDevice.Appearance) {
+    private func journey(_ look: XCUIDevice.Appearance, original: Bool) {
         continueAfterFailure = false
         XCUIDevice.shared.appearance = look
         let tag = look == .dark ? "oscuro" : "claro", app = XCUIApplication()
-        // Aceptar los permisos del sistema cuando salgan.
-        addUIInterruptionMonitor(withDescription: "permisos") { alert in
-            let b = alert.buttons.element(boundBy: alert.buttons.count - 1)
-            if b.exists { b.tap(); return true }
-            return false
-        }
+        // La app recuerda este ajuste: se fija aquí para que una prueba no dependa de la otra.
+        app.launchArguments = ["-guardarOriginal", original ? "YES" : "NO"]
         app.launch()
         let open = app.webViews.buttons["Cámara"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 90))
@@ -43,11 +39,16 @@ final class NikronUITests: XCTestCase {
         sleep(1)
         XCTAssertNotEqual(app.buttons["ISO"].value as? String, "Auto")
         snap("3-manual-\(tag)")
-        app.buttons["Guardar también el original sin filtro en Fotos"].tap() // sin original: no pide permiso
         shoot.tap()
+        if original {
+            // Primera vez: iOS pide permiso para guardar en Fotos.
+            let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if alert.waitForExistence(timeout: 30) { alert.buttons.element(boundBy: alert.buttons.count - 1).tap() }
+        }
         XCTAssertTrue(app.webViews.buttons["Guardar"].firstMatch.waitForExistence(timeout: 30))
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: shoot)
-        waitForExpectations(timeout: 60)
+        waitForExpectations(timeout: 120)
+        XCTAssertFalse(app.alerts.firstMatch.exists, "La cámara ha avisado de un problema")
         sleep(2)
         snap("4-foto-\(tag)")
     }
