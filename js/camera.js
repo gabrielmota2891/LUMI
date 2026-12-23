@@ -60,7 +60,7 @@ export function createCamera({ thumbs, favs, onShot, onClose }) {
   const $ = (id) => document.getElementById(id);
   const root = $('cam'), video = $('camVideo'), canvas = $('camView'), frame = document.createElement('canvas');
   const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-  const EDGE = matchMedia('(pointer: coarse)').matches ? 960 : 1280;
+  let edge = matchMedia('(pointer: coarse)').matches ? 960 : 1280; // lado largo del visor; baja si el equipo no llega
   const AUTO = { iso: null, speed: null, wb: null, focus: null, ev: 0 };
 
   let gpu, stream, track, caps = {}, running = false, session = 0, loop = 0;
@@ -200,21 +200,31 @@ export function createCamera({ thumbs, favs, onShot, onClose }) {
     return out;
   }
 
-  let lastTime = -1, turn = 0;
+  let lastTime = -1, turn = 0, restUntil = 0, tickAt = 0, late = 16, skip = false;
   function tick() {
     if (!running) return;
     loop = requestAnimationFrame(tick);
+    // Se mide el retraso de la pantalla y no el de la cámara, que con poca luz ya va lenta.
+    const now = performance.now(), gap = now - tickAt;
+    tickAt = now;
+    if (gap < 1000) late = late * 0.9 + gap * 0.1;
+    if (late > 70 && edge > 480) { edge = Math.max(480, Math.round(edge * 0.7)); late = 16; }
     if (video.readyState < 2 || !video.videoWidth || video.currentTime === lastTime || shooting) return;
+    if (late > 50 && (skip = !skip)) return; // en equipos lentos, un respiro entre fotogramas para los botones
     lastTime = video.currentTime;
     draw();
   }
   function draw() {
-    grab(frame, EDGE, mirrored);
+    grab(frame, edge, mirrored);
     if (canvas.width !== frame.width || canvas.height !== frame.height) { canvas.width = frame.width; canvas.height = frame.height; fit(); }
     gpu.setSource(frame);
-    if (ap && !segmenting) {
+    if (ap && !segmenting && performance.now() > restUntil) {
+      const began = performance.now();
       segmenting = true;
-      findSubject(frame).then((m) => { depth = m ?? 'focus'; }, () => { depth = 'focus'; }).finally(() => { segmenting = false; });
+      findSubject(frame).then((m) => { depth = m ?? 'focus'; }, () => { depth = 'focus'; }).finally(() => {
+        segmenting = false;
+        restUntil = performance.now() + Math.min(3000, (performance.now() - began) * 2);
+      });
     }
     gpu.setDepth(ap && depth ? (depth === 'focus' ? focusMask(frame.width, frame.height, focus) : depth) : null);
     gpu.render({ adj, recipe: filterById.get(filter)?.recipe, amount: k / 100, dof: blurRadius(ap) });

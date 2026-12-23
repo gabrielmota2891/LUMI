@@ -226,11 +226,14 @@ const tests = {
     await page.click('#camParams [data-p=ap]');
     await page.locator('#camDial').fill('7');
     await page.waitForFunction(() => lumi.camera.depth, null, { timeout: 40000 });
+    // Las pruebas en paralelo comparten la cámara falsa, así que su resolución puede variar.
+    const [vw, vh] = await page.evaluate(() => { const v = document.getElementById('camVideo'); return [v.videoWidth, v.videoHeight]; });
     await page.click('#camShoot');
     await page.waitForFunction(() => document.getElementById('cam').hidden, null, { timeout: 30000 });
     const s = await page.evaluate(() => ({ f: lumi.state.filter, ap: lumi.state.ap, live: testStream.getTracks().map((t) => t.readyState) }));
     assert.deepEqual(s, { f: 'marfil', ap: 7, live: ['ended'] });
-    assert.match(await page.textContent('#info'), /^1440 × 1080/); // 2× sobre 2880 × 2160
+    const h = Math.min(vh, vw * 0.75) / 2; // 4:3 y 2×
+    assert.ok((await page.textContent('#info')).startsWith(`${Math.round(h * 4 / 3)} × ${Math.round(h)}`), await page.textContent('#info'));
     return page;
   },
 

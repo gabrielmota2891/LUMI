@@ -1,5 +1,5 @@
 // Red primero (para recibir siempre la última versión) y copia local sin conexión.
-const CACHE = 'lumi-2';
+const CACHE = 'lumi-3';
 const CORE = ['./', 'css/app.css', 'manifest.json', 'icons/icon-192.png',
   ...['app', 'params', 'filters', 'shaders', 'renderer', 'imaging', 'faces', 'camera', 'depth'].map((f) => `js/${f}.js`),
   ...['cafe', 'gata', 'despegue'].map((f) => `samples/${f}.jpg`)];
