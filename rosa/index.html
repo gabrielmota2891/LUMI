@@ -127,7 +127,7 @@ void main(){vec2 c=co();vec3 p,a,b,n;int id=int(aQ.z);frame(aQ.x,aQ.y,id,p,a,b,n
  float g=ez((uT-.6-aR.w*2.2)/1.7)*(1.-ez(uOut*1.6-aR.x*.5));vec3 far=sc(aR);
  vec3 q=mix(far,wp+n*.012,g);vec2 z=(c-.5)*vec2(.050,.067);
  vec3 fa=mix(vec3(1,0,0),a,g),fb=mix(vec3(0,1,0),b,g);q+=fa*z.x+fb*z.y;
- vC=vec4(mix(li,d,uDark),smoothstep(0.,.25,uT-aR.x)*mix(.5,1.,g)*(1.-smoothstep(.6,1.,uOut)));tex(c,aQ.w);gl_Position=uP*vec4(view(q),1.);}`;
+ vC=vec4(mix(li,d,uDark),smoothstep(0.,.25,uT-fract(aR.x*37.))*mix(.5,1.,g)*(1.-smoothstep(.6,1.,uOut)));tex(c,aQ.w);gl_Position=uP*vec4(view(q),1.);}`;
 const LETF=`#version 300 es
 precision highp float;uniform sampler2D uA;in vec2 vT;in vec4 vC;out vec4 o;void main(){float a=texture(uA,vT,-.6).r*vC.a;if(a<.02)discard;o=vec4(vC.rgb,min(a*1.25,1.));}`;
 /* tallo, hojas y polvo: posiciones fijas */
@@ -138,7 +138,7 @@ void main(){vec2 c=co();vec3 far=sc(aR);vec3 q,fa,fb;float al=1.;vec3 col;
  if(aK.y<.5){vec3 w0=world(aP);vec3 a=normalize(world(aP+aA*.01)-w0),b=normalize(world(aP+aB*.01)-w0),n=normalize(cross(a,b));vec3 w=view(w0);if(dot(view(w0+n*.01)-w,w)>0.)n=-n;
   float l=clamp(.42+.62*dot(n,normalize(LD)),0.,1.);l*=mix(1.,.45,smoothstep(-.9,.1,aP.y));
   float g=ez((uT-(aP.y+3.1)*.45-aR.w*.5)/1.5)*(1.-ez(uOut*1.6-aR.x*.5));q=mix(far,w0+n*.012,g);fa=mix(vec3(1,0,0),a,g);fb=mix(vec3(0,1,0),b,g);
-  col=mix(mix(vec3(.0,.20,.10),vec3(.04,.48,.24),l),mix(vec3(.02,.15,.09),vec3(.42,1.,.62),l),uDark);al=smoothstep(0.,.25,uT-aR.x)*(1.-smoothstep(.6,1.,uOut));
+  col=mix(mix(vec3(.0,.20,.10),vec3(.04,.48,.24),l),mix(vec3(.02,.15,.09),vec3(.42,1.,.62),l),uDark);al=smoothstep(0.,.25,uT-fract(aR.x*37.))*(1.-smoothstep(.6,1.,uOut));
  }else{q=aP;q.y=mod(q.y+uT*(.05+aR.x*.10)+3.2,6.4)-3.2;q.x+=.18*sin(uT*.5+aR.y*20.);q=world(q);float s=uT*(.3+aR.z)+aR.w*6.;fa=vec3(cos(s),sin(s),0.);fb=vec3(-sin(s),cos(s),0.);
   float pk=step(.2,aR.z);col=mix(mix(vec3(.05,.5,.35),vec3(.85,.10,.32),pk),mix(vec3(.35,.9,.7),vec3(1.,.25,.38),pk),uDark);al=(.25+.55*aR.w)*(1.-smoothstep(2.4,3.2,abs(q.y)))*smoothstep(0.,1.5,uT);}
  vec2 z=(c-.5)*vec2(.050,.067);q+=fa*z.x+fb*z.y;vC=vec4(col,al);tex(c,aK.x);gl_Position=uP*vec4(view(q),1.);}`;
