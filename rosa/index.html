@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Rosa digital Love U</title>
-<meta name="claude:search" content="Rosa 3D animada hecha con miles de letras de código, con las palabras Love U en el centro. Se monta letra a letra, florece y gira; se arrastra para girarla y un botón repite la animación. Rosa neón sobre negro en modo oscuro y carmín sobre rosa pálido en modo claro, con un panel de código debajo. ASCII rose, code flower, digital rose.">
+<meta name="claude:search" content="Rosa 3D animada hecha con miles de letras de código, con las palabras Love U y el nombre Lixmel en el centro. Se monta letra a letra, florece y gira; se arrastra para girarla y un botón repite la animación. Rosa neón sobre negro en modo oscuro y carmín sobre rosa pálido en modo claro, con un panel de código debajo. ASCII rose, code flower, digital rose.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700;800&display=swap">
 <style>
@@ -28,11 +28,11 @@ button:focus-visible,canvas:focus-visible{outline:2px solid var(--go);outline-of
 #lines .on{background:var(--on)}#lines .on i{color:var(--go)}
 #lines .on::after{content:"";display:inline-block;width:8px;height:17px;background:var(--go);vertical-align:-3px;margin-left:2px}
 b{font-weight:400;color:var(--kw)}u{text-decoration:none;color:var(--fn)}s{text-decoration:none;color:var(--str)}em{font-style:normal;color:var(--dim)}
-#fail{position:absolute;inset:0;display:grid;place-items:center;font-size:48px;font-weight:800;color:var(--str)}#fail[hidden]{display:none}
+#fail{position:absolute;inset:0;text-align:center;display:grid;place-items:center;font-size:48px;font-weight:800;color:var(--str)}#fail[hidden]{display:none}
 </style>
 </head>
 <body>
-<main><canvas id="c" tabindex="0" role="img" aria-label="Rosa hecha de letras de código con las palabras Love U en el centro. Arrastra o usa las flechas para girarla."></canvas><div id="fail" hidden>Love U</div></main>
+<main><canvas id="c" tabindex="0" role="img" aria-label="Rosa hecha de letras de código con las palabras Love U Lixmel en el centro. Arrastra o usa las flechas para girarla."></canvas><div id="fail" hidden>Love U Lixmel</div></main>
 <section><header><p>rosa.js &gt; <span>florecer()</span></p><button id="again" type="button">Repetir</button></header><div id="code" aria-hidden="true"><div id="lines"></div></div></section>
 <script>
 {
@@ -70,7 +70,7 @@ function florecer(t) {
   dibujarPetalos(t);
   dibujarLetras(t);
   dibujarTallo(t);
-  escribir("Love U", t - 5.4);
+  escribir("Love U", "Lixmel", t - 5.4);
   brillo();
 }
 
@@ -200,13 +200,13 @@ for(let i=0;i<5;i++)leaf(-.12,i*1.257+.4,1.0,.17,.02,.30);
 for(let i=0;i<620;i++){const a=rnd()*6.283,q=1.2+rnd()*2.4;sl.push(Math.cos(a)*q,rnd()*6.4,Math.sin(a)*q,1,0,0,0,1,0,...R4(),ch(),1)}
 const vStm=vao(sm,[3,3],0,smi),vStl=vao(sl,[3,3,3,4,2],1),vNone=gl.createVertexArray();
 
-let vLove,tAtlas,tLove;const LS=[3.3,1.4];
+let vLove,tAtlas,tLove;const LS=[3.3,2];
 function letras(){const FF='"JetBrains Mono",ui-monospace,Menlo,monospace';
  const c=document.createElement('canvas'),x=c.getContext('2d'),Z=64;c.width=Z*FW;c.height=Z*FH;x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);x.fillStyle='#fff';x.font=`700 54px ${FF}`;x.textAlign='center';x.textBaseline='middle';
  for(let i=1;i<95;i++)x.fillText(String.fromCharCode(32+i),(i%FW+.5)*Z,(Math.floor(i/FW)+.53)*Z,Z-6);
  tAtlas=texr(gl.LINEAR_MIPMAP_LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.generateMipmap(gl.TEXTURE_2D);
- const W=1320,H=560,m=document.createElement('canvas');m.width=W;m.height=H;const y=m.getContext('2d',{willReadFrequently:true});y.font=`800 320px ${FF}`;y.textAlign='center';y.fillStyle='#fff';
- const put=(a,b)=>{y.fillText('Love',W/2-150+a,H/2+116+b,860);y.fillText('U',W/2+400+a,H/2+116+b,220)};
+ const W=1320,H=800,m=document.createElement('canvas');m.width=W;m.height=H;const y=m.getContext('2d',{willReadFrequently:true});y.font=`800 320px ${FF}`;y.textAlign='center';y.fillStyle='#fff';
+ const put=(a,b)=>{y.font=`800 320px ${FF}`;y.fillText('Love',W/2-130+a,414+b,860);y.fillText('U',W/2+420+a,414+b,220);y.font=`800 205px ${FF}`;y.fillText('Lixmel',W/2+a,632+b,900)};
  put(0,0);const crisp=y.getImageData(0,0,W,H).data;y.clearRect(0,0,W,H);
  /* halo: copias desplazadas, sin ctx.filter (Safari no lo tiene) */
  y.globalAlpha=.05;for(let r=8;r<=56;r+=8)for(let a=0;a<18;a++)put(Math.cos(a/18*6.283)*r,Math.sin(a/18*6.283)*r);
@@ -232,7 +232,7 @@ dibujarPetalos=T=>{bind(1,tProf);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,S+1,N,
  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1);use(P.sheet,T);if(T>1)mesh(vSheet);use(P.stm,T);mesh(vStm);gl.disable(gl.POLYGON_OFFSET_FILL)};
 dibujarLetras=T=>{bind(0,tAtlas);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);use(P.let,T);inst(vLet)};
 dibujarTallo=T=>{use(P.stl,T);inst(vStl)};
-escribir=(_,lt)=>{if(lt<0)return;gl.disable(gl.DEPTH_TEST);
+escribir=(_,nombre,lt)=>{if(lt<0)return;gl.disable(gl.DEPTH_TEST);
  const beat=Math.max(0,lt-2.4),ph=beat%1.5,pulse=beat>0?.035*Math.exp(-((ph-.15)**2)/.005)+.025*Math.exp(-((ph-.42)**2)/.006):0;
  const z=-dist+2,y=((.78)*Math.cos(pitch))*(-z/dist),L=[0,y,z,(-z/dist)*(1+pulse)];
  for(const o of[P.halo,P.love]){const u=use(o,lt+5.4);gl.uniform4f(u.uL,...L);if(u.uLS)gl.uniform2f(u.uLS,...LS);gl.uniform1f(u.uLT,lt);if(o===P.halo){bind(0,tLove);gl.bindVertexArray(vNone);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}else{bind(0,tAtlas);inst(vLove)}}};
